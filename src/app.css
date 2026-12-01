@@ -16,6 +16,11 @@
   --map-ocean: #b7d0e8; /* MAP_COLORS.ocean, fills the map's space before the first draw */
   --radius: 10px;
   --page-max: 1680px;
+  /* The tallest the map gets: the window less the header, the map card's
+     other rows (the legend on two lines) and the time strip down to its
+     slider, about 340 px at 1920x940 (measured), so the slider shows with
+     the map; never so short the map is no use. */
+  --map-height: max(360px, 100svh - 350px);
   --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --mono: ui-monospace, "Cascadia Mono", "SF Mono", Consolas, monospace;
   color-scheme: dark;
@@ -112,26 +117,25 @@ body {
   padding: 10px 20px 20px;
 }
 
-.sidebar {
+/* One column: the map, the time controls, best times, then the other
+   panels side by side as the width allows. */
+.panel-row {
   display: grid;
   gap: 16px;
-  align-content: start;
+  align-items: start;
 }
 
-@media (min-width: 1100px) {
-  .layout {
-    grid-template-columns: minmax(0, 1fr) 340px;
-    align-items: start;
-  }
-}
-
-@media (min-width: 700px) and (max-width: 1099px) {
-  .sidebar {
+@media (min-width: 700px) {
+  .panel-row {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+}
 
-  .sidebar .panel:first-child {
-    grid-row: span 2;
+/* Four across only from here, where each gets about 330 px, room enough
+   for the Path panel's two distance columns. */
+@media (min-width: 1400px) {
+  .panel-row {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
 
@@ -142,8 +146,11 @@ body {
   border-radius: var(--radius);
 }
 
+/* Its sides are padded in to the world map's width where the height caps
+   it (a percentage padding is of the card's own width here, the grid
+   cell's), so the header, readout and legend line up with the map. */
 .map-card {
-  padding: 12px;
+  padding: 12px max(12px, (100% - 2 * var(--map-height)) / 2);
 }
 
 .panel {
@@ -266,10 +273,9 @@ body {
   background: var(--map-ocean);
 }
 
-/* The azimuthal map is a disc: as wide as the card, but short enough for
-   the disc and the pointer line under it to fit the window together. */
+/* The azimuthal map is a disc, held to the same --map-height as the world map. */
 #azimuthalMap {
-  width: min(100%, max(300px, 100svh - 150px));
+  width: min(100%, var(--map-height));
   aspect-ratio: 1;
   margin: 0 auto;
 }
@@ -409,6 +415,34 @@ input:focus-visible,
 
 .seasons {
   grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+/* The time controls as a strip under the map: date and time beside the
+   slider, then the jumps beside the seasons; on a phone, one under another. */
+@media (min-width: 700px) {
+  .time-main {
+    display: grid;
+    grid-template-columns: 20rem minmax(0, 1fr);
+    gap: 24px;
+    align-items: center;
+  }
+
+  .time-buttons {
+    display: grid;
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    gap: 24px;
+    align-items: start;
+  }
+}
+
+@media (min-width: 1400px) {
+  .jumps {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+  }
+
+  .seasons {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
 }
 
 /* A text field with its submit button beside it. */
@@ -573,4 +607,119 @@ input:focus-visible,
   font-size: 0.72em;
   vertical-align: super;
   cursor: help;
+}
+
+/* ---------- best times ---------- */
+
+/* Row labels, then the tracks across two UTC days. */
+.timeline {
+  position: relative;
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 5px 10px;
+  align-items: center;
+}
+
+.timeline-axis {
+  position: relative;
+  grid-column: 2;
+  height: 2.6em;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 0.72rem;
+}
+
+.timeline-axis span {
+  position: absolute;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+.axis-day {
+  top: 0;
+}
+
+.axis-hour {
+  bottom: 0;
+}
+
+.timeline-label {
+  color: var(--muted);
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+
+.timeline-track {
+  height: 14px;
+  border-radius: 3px;
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 0.7rem;
+  line-height: 14px;
+  text-align: center;
+}
+
+/* Laid over the tracks to take the pointer and hold the grid lines and the
+   marker. Positioned absolutely, it covers its grid area without taking
+   cells from the rows under it; with no end line it reaches the grid's
+   bottom edge, however many track rows there are. */
+.timeline-overlay {
+  position: absolute;
+  inset: 0;
+  grid-column: 2;
+  grid-row: 2 / auto;
+  cursor: crosshair;
+}
+
+.timeline-grid {
+  position: absolute;
+  inset: 0;
+}
+
+/* Placed by bestTimesPanel.js at each axis hour. */
+.grid-line {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: color-mix(in srgb, var(--muted) 45%, transparent);
+}
+
+.grid-line.is-midnight {
+  width: 2px;
+  margin-left: -1px;
+  background: var(--muted);
+}
+
+/* The time shown. */
+.timeline-marker {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--text);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--bg) 70%, transparent);
+  pointer-events: none;
+}
+
+/* The greyline window buttons, then a notice when a search finds none. */
+.window-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin-top: 12px;
+}
+
+.subhead {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 400;
+}
+
+.window-notice {
+  color: var(--muted);
+  font-size: 0.82rem;
 }

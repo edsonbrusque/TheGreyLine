@@ -26,18 +26,19 @@ The build also writes `dist/third-party-licenses.txt` (Vite `build.license`): th
 |---|---|
 | `src/main.js` | Owns the state (time, live mode, home, target or selected pin, pins, HamQTH key, view, picking, pointer), wires the maps and panels, shows the chosen view, keeps `?iso=` in the URL |
 | `src/astro/subpoints.js` | Subsolar/sublunar points (geocentric, of-date, via astronomy-engine) and Moon phase |
-| `src/astro/twilight.js` | Band thresholds, `BANDS`, spherical Sun altitude |
-| `src/astro/sunTimes.js` | A place's crossings of each `BANDS` edge over its local solar day (astronomy-engine `SearchAltitude`), cached |
-| `src/geo/` | `coords.js` (parse/format lat/lon, `parsePosition` for a typed locator or lat/lon), `maidenhead.js` (locator ↔ lat/lon), `greatCircle.js` (bearings, distances, short/long path lines) |
+| `src/astro/twilight.js` | Band thresholds, `BANDS`, the greyline band, spherical Sun altitude |
+| `src/astro/sunTimes.js` | A place's crossings of each `BANDS` edge (astronomy-engine `SearchAltitude`): over its local solar day, cached, or over any span (`sunCrossings`) |
+| `src/astro/bestTimes.js` | Best times for home and the target over the shown UTC day and the next: each end's bands, the greyline windows (found a day past either end, so they are whole), path darkness per 10 minutes; cached. `greylineWindowFrom` steps to the previous or next window |
+| `src/geo/` | `coords.js` (parse/format lat/lon, `parsePosition` for a typed locator or lat/lon), `maidenhead.js` (locator ↔ lat/lon), `greatCircle.js` (bearings, distances, short/long path lines and points along them) |
 | `src/pins/` | `callsign.js` (checking a callsign; which part of a portable call places it), `countryFile.js` (cty.dat parse and prefix lookup, loaded on first use), `hamqth.js` (HamQTH callbook lookup with the visitor's key, and which call to ask for), `pins.js` (typed text → pin, the pin list, the export file) |
 | `src/data/` | `cty.dat` (AD1C's country file) and `countryFileData.js`, which imports it as text under its notice |
 | `src/time/` | `timeParams.js` (`?iso=` format, minute and day arithmetic, equinoxes/solstices), `timeZone.js` (IANA zone at a position via tz-lookup, loaded on first use) |
 | `src/map/mapView.js` | One canvas showing one view: base layer at device pixels, shade layer at CSS pixels (clipped to the disc in the azimuthal view), paths, pins (merged into one dot within the click radius), markers, pointer events; draws only while shown |
-| `src/map/views.js` | World (equirectangular) and azimuthal (centred on home) views; `fit()` gives a canvas size its projection, shading, grid, labels and hit test. `#worldMap` and `#azimuthalMap` in `app.css` size the canvases |
+| `src/map/views.js` | World (equirectangular) and azimuthal (centred on home) views; `fit()` gives a canvas size its projection, shading, grid, labels and hit test. `--map-height` in `app.css` sizes both canvases |
 | `src/map/shading.js` | Fills an ImageData with the per-pixel night overlay for either projection, whole 32-bit pixels looked up by sin(altitude) |
 | `src/map/basemap.js` | Ocean, the view's grid, land, borders; lazy-loads `world-atlas/countries-50m.json` as its own JS chunk (not a .json fetch: the server gzips JS but not JSON) |
 | `src/map/markers.js`, `palette.js` | Sun/Moon/home/target/pin symbols, path styles and haloed map text (their own colours); basemap and night colours and band opacities |
-| `src/ui/` | `timeControls.js`, `homePanel.js`, `pinsPanel.js`, `hamqthSettings.js` (the key field), `pathPanel.js`, `readouts.js` (legend, pointer line, sun-times table, Sun/Moon panel, `describePlace`), `format.js`, `dom.js` |
+| `src/ui/` | `timeControls.js`, `homePanel.js`, `pinsPanel.js`, `hamqthSettings.js` (the key field), `pathPanel.js`, `bestTimesPanel.js` (the timeline card), `readouts.js` (legend, pointer line, sun-times table, Sun/Moon panel, `describePlace`), `format.js`, `dom.js` |
 | `src/storage.js` | localStorage (keys prefixed `thegreyline.`; the origin is shared with the other `edsonbrusque.com` apps); never throws |
 | `tests/` | Unit tests, with shared stubs in `helpers.js`; `fetch` is stubbed, so no test reaches HamQTH. The astronomy tests check against timeanddate.com (its Day and Night map for 2026-11-30 22:14 UTC, its sun pages for sun times); the shading tests compare pixels with d3's inverse projection |
 
@@ -45,7 +46,7 @@ The build also writes `dist/third-party-licenses.txt` (Vite `build.license`): th
 
 - Angles in degrees, north and east positive; longitudes normalised to [-180, 180).
 - Time is UTC everywhere inside the app; local time is display-only. `state.time` is always whole minutes (`main.js` floors every time it stores), so the live view redraws once a minute.
-- Sun altitude is geometric (Sun's centre, no refraction) from the subsolar point; the day edge is −0.833° so it matches official sunrise/sunset, and bands follow `BANDS` in `twilight.js`. The shading, the legend, the readouts and the sun times (the Home table's row names are each band's `edgeLabel`) all derive from `BANDS` and `palette.js`; change them there.
+- Sun altitude is geometric (Sun's centre, no refraction) from the subsolar point; the day edge is −0.833° so it matches official sunrise/sunset, and bands follow `BANDS` in `twilight.js`. The shading, the legend, the readouts, the sun times (the Home table's row names are each band's `edgeLabel`) and the best-times timeline all derive from `BANDS` and `palette.js`, and the greyline is the band `GREYLINE_BAND_KEY` names; change them there.
 - Version: `package.json` is the single source, injected as `__APP_VERSION__` (see `src/version.js`).
 
 ## Gotchas

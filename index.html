@@ -51,32 +51,90 @@
         <ul id="legend" class="legend"></ul>
       </section>
 
-      <aside class="sidebar">
-        <section class="panel" aria-labelledby="timeHeading">
-          <div class="panel-head">
-            <h2 id="timeHeading">Time <span class="muted">UTC</span></h2>
-            <button id="nowButton" type="button" class="btn btn-accent">Now</button>
-          </div>
+      <section class="panel" aria-labelledby="timeHeading">
+        <div class="panel-head">
+          <h2 id="timeHeading">Time <span class="muted">UTC</span></h2>
+          <button id="nowButton" type="button" class="btn btn-accent">Now</button>
+        </div>
+        <div class="time-main">
           <div class="time-inputs">
             <label>Date <input id="dateInput" type="date" required /></label>
             <label>Time <input id="timeInput" type="time" step="60" required /></label>
           </div>
-          <input
-            id="timeSlider"
-            class="time-slider"
-            type="range"
-            min="0"
-            max="1439"
-            step="1"
-            aria-label="Time of day, UTC"
-          />
-          <div class="slider-scale" aria-hidden="true">
-            <span>00</span><span>06</span><span>12</span><span>18</span><span>24</span>
+          <div>
+            <input
+              id="timeSlider"
+              class="time-slider"
+              type="range"
+              min="0"
+              max="1439"
+              step="1"
+              aria-label="Time of day, UTC"
+            />
+            <div class="slider-scale" aria-hidden="true">
+              <span>00</span><span>06</span><span>12</span><span>18</span><span>24</span>
+            </div>
           </div>
+        </div>
+        <div class="time-buttons">
           <div id="jumps" class="button-grid jumps"></div>
           <div id="seasons" class="button-grid seasons"></div>
-        </section>
+        </div>
+      </section>
 
+      <section class="panel" aria-labelledby="timesHeading">
+        <div class="panel-head">
+          <h2 id="timesHeading">Best times <span class="muted">UTC</span></h2>
+        </div>
+        <p id="timesHint" class="field-message"></p>
+        <div id="timesBody" hidden>
+          <div class="timeline">
+            <div id="timelineAxis" class="timeline-axis"></div>
+            <span class="timeline-label">Home</span>
+            <div id="homeTrack" class="timeline-track"></div>
+            <span id="targetTrackLabel" class="timeline-label"></span>
+            <div id="targetTrack" class="timeline-track"></div>
+            <span class="timeline-label">Greyline at both</span>
+            <div id="greylineTrack" class="timeline-track"></div>
+            <span class="timeline-label">Short path dark</span>
+            <div id="shortPathTrack" class="timeline-track"></div>
+            <span class="timeline-label">Long path dark</span>
+            <div id="longPathTrack" class="timeline-track"></div>
+            <div
+              id="timelineOverlay"
+              class="timeline-overlay"
+              title="Click to show the map at that time"
+            >
+              <div id="timelineGrid" class="timeline-grid"></div>
+              <span id="timelineMarker" class="timeline-marker"></span>
+            </div>
+          </div>
+          <p id="timelineReadout" class="pointer-readout"></p>
+          <div class="window-nav">
+            <h3 class="subhead">Greyline at both ends</h3>
+            <button
+              id="previousWindowButton"
+              type="button"
+              class="btn btn-small"
+              title="Show the middle of the previous window"
+            >
+              ← Previous
+            </button>
+            <button
+              id="nextWindowButton"
+              type="button"
+              class="btn btn-small"
+              title="Show the middle of the next window"
+            >
+              Next →
+            </button>
+            <span id="windowNotice" class="window-notice"></span>
+          </div>
+          <p id="timesNote" class="field-message"></p>
+        </div>
+      </section>
+
+      <div class="panel-row">
         <section class="panel" aria-labelledby="homeHeading">
           <div class="panel-head">
             <h2 id="homeHeading">Home</h2>
@@ -188,7 +246,7 @@
           </div>
           <dl id="skyDetails" class="details"></dl>
         </section>
-      </aside>
+      </div>
     </main>
 
     <footer class="footer">

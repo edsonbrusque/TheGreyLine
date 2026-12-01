@@ -43,6 +43,13 @@ export const BANDS = [
   { key: "night", name: "Night", above: -Infinity },
 ];
 
+/**
+ * The key of the band counted as the greyline. Hams use the word loosely,
+ * for the twilight strip either side of the day edge; here it is civil
+ * twilight, the band the map draws next to day.
+ */
+export const GREYLINE_BAND_KEY = "civil";
+
 /** Sun altitude in degrees at (lat, lon), given the subsolar point. */
 export function sunAltitudeDeg(lat, lon, subsolar) {
   const sinAltitude =

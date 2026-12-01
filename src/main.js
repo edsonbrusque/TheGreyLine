@@ -8,6 +8,7 @@ import "./app.css";
 import { APP_VERSION } from "./version.js";
 import { subsolarPoint, sublunarPoint, moonPhase } from "./astro/subpoints.js";
 import { sunTimes } from "./astro/sunTimes.js";
+import { bestTimes } from "./astro/bestTimes.js";
 import { pathsBetween } from "./geo/greatCircle.js";
 import { mergePins, nextSelectedCall } from "./pins/pins.js";
 import { floorToMinute, formatIsoParam, parseIsoParam } from "./time/timeParams.js";
@@ -20,6 +21,7 @@ import { createHomePanel } from "./ui/homePanel.js";
 import { createPinsPanel } from "./ui/pinsPanel.js";
 import { createHamqthSettings } from "./ui/hamqthSettings.js";
 import { createPathPanel } from "./ui/pathPanel.js";
+import { createBestTimesPanel } from "./ui/bestTimesPanel.js";
 import { createLegend, describePointer, showSky } from "./ui/readouts.js";
 import { formatTimeInZone, formatUtcDay, formatUtcTime } from "./ui/format.js";
 import {
@@ -136,9 +138,11 @@ const pinsPanel = createPinsPanel(
   },
   {
     getHamqthKey: () => state.hamqthKey,
-    onAddPin: (pin) => {
+    onAddPin: (pin, select) => {
       setPins(mergePins(state.pins, [pin]));
-      selectPin(pin.call);
+      if (select) {
+        selectPin(pin.call);
+      }
     },
     // Selecting the selected pin again deselects it.
     onSelectPin: (call) => selectPin(call === state.selectedCall ? null : call),
@@ -177,6 +181,29 @@ const pathPanel = createPathPanel(
     clearButton: $("#clearTargetButton"),
   },
   { onClearTarget: () => setTarget(null) },
+);
+
+const bestTimesPanel = createBestTimesPanel(
+  {
+    hint: $("#timesHint"),
+    body: $("#timesBody"),
+    axis: $("#timelineAxis"),
+    homeTrack: $("#homeTrack"),
+    targetTrack: $("#targetTrack"),
+    targetLabel: $("#targetTrackLabel"),
+    greylineTrack: $("#greylineTrack"),
+    shortPathTrack: $("#shortPathTrack"),
+    longPathTrack: $("#longPathTrack"),
+    overlay: $("#timelineOverlay"),
+    grid: $("#timelineGrid"),
+    marker: $("#timelineMarker"),
+    readout: $("#timelineReadout"),
+    previousButton: $("#previousWindowButton"),
+    nextButton: $("#nextWindowButton"),
+    windowNotice: $("#windowNotice"),
+    note: $("#timesNote"),
+  },
+  { onSetTime: (date) => setTime(date, false) },
 );
 
 for (const [view, { button }] of Object.entries(maps)) {
@@ -383,6 +410,13 @@ function render() {
     subsolar: scene.subsolar,
     targetSunTimes: target && sunTimes(target, state.time),
     timeZone: target && timeZoneAt(target),
+  });
+  bestTimesPanel.show({
+    home: state.home,
+    target,
+    pin,
+    time: state.time,
+    bestTimes: state.home && target && bestTimes(state.home, target, state.time),
   });
   showSky($("#skyDetails"), scene);
   showTimeHeader();

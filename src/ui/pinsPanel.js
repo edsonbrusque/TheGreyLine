@@ -5,12 +5,7 @@
 
 import { latLonToLocator } from "../geo/maidenhead.js";
 import { loadCountryFile } from "../pins/countryFile.js";
-import {
-  parsePinsFile,
-  pinAfterFailedLookup,
-  pinsFileText,
-  resolvePinInput,
-} from "../pins/pins.js";
+import { parsePinsFile, pinToAdd, pinsFileText, resolvePinInput } from "../pins/pins.js";
 import { showFieldMessage } from "./dom.js";
 
 const INPUT_HELP =
@@ -25,7 +20,8 @@ const EXPORT_FILE_NAME = "thegreyline-pins.json";
  * `elements` holds the panel's DOM nodes: form, input, message, emptyHint,
  * list, exportButton, importButton and importInput (a hidden file input).
  * Callbacks: getHamqthKey() (the visitor's HamQTH API key, or null),
- * onAddPin(pin), onSelectPin(call), onRemovePin(call), onImportPins(pins).
+ * onAddPin(pin, select) (select: make it the target), onSelectPin(call),
+ * onRemovePin(call), onImportPins(pins).
  */
 export function createPinsPanel(
   elements,
@@ -40,6 +36,12 @@ export function createPinsPanel(
   let shownSelectedCall = null;
   let selectButtons = new Map(); // by callsign
   const pendingTexts = new Set(); // typed texts still being resolved
+  // Submissions are numbered in order. A HamQTH lookup can finish after a
+  // later submission's pin was added; it must not replace that pin, nor take
+  // the selection from a newer one.
+  let submissions = 0;
+  let newestAdded = 0; // the number of the newest submission whose pin was added
+  const addedBy = new Map(); // callsign -> the number of the submission that added its pin
 
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -50,8 +52,9 @@ export function createPinsPanel(
       return;
     }
     pendingTexts.add(submitted);
+    submissions += 1;
     try {
-      await addTypedPin(submitted);
+      await addTypedPin(submitted, submissions);
     } finally {
       pendingTexts.delete(submitted);
     }
@@ -66,7 +69,7 @@ export function createPinsPanel(
   importButton.addEventListener("click", () => importInput.click());
   importInput.addEventListener("change", importPins);
 
-  async function addTypedPin(submitted) {
+  async function addTypedPin(submitted, number) {
     let lookupCall = null; // the callsign asked of HamQTH: W1AW for W1AW/P
     const result = await resolvePinInput(submitted, {
       hamqthKey: getHamqthKey(),
@@ -84,12 +87,19 @@ export function createPinsPanel(
     if (input.value === submitted) {
       input.value = "";
     }
+    if ((addedBy.get(result.pin.call) ?? 0) > number) {
+      return;
+    }
+    addedBy.set(result.pin.call, number);
+    const select = number > newestAdded;
+    newestAdded = Math.max(newestAdded, number);
     const { lookupError } = result;
-    const pin = lookupError ? pinAfterFailedLookup(shownPins, result.pin) : result.pin;
-    const kept = pin === result.pin ? "" : ` ${pin.call} keeps its position.`;
+    const pin = pinToAdd(shownPins, result.pin);
+    const kept = pin === result.pin ? "" : `${pin.call} keeps its position.`;
     // A refused key needs the visitor to act; the other failures don't.
-    showMessage(lookupMessage(lookupError, lookupCall) + kept, lookupError === "badKey");
-    onAddPin(pin);
+    const text = `${lookupMessage(lookupError, lookupCall)} ${kept}`;
+    showMessage(text.trim(), lookupError === "badKey");
+    onAddPin(pin, select);
   }
 
   // A data: URL needs no cleanup afterwards, and a pins file is small.

@@ -12,7 +12,7 @@
 import { isValidLatLon, normalizeLongitude, parsePosition } from "../geo/coords.js";
 import { normalizeCallsign } from "./callsign.js";
 import { entityForCallsign, loadCountryFile } from "./countryFile.js";
-import { hamqthLookupCall, lookupStation } from "./hamqth.js";
+import { hamqthLookupCall, lookupStation, textOrNull } from "./hamqth.js";
 
 const PINS_FILE_FORMAT = "thegreyline-pins";
 const PINS_FILE_VERSION = 1;
@@ -107,11 +107,14 @@ export function nextSelectedCall(pins, selectedCall) {
 }
 
 /**
- * The pin to add for `pin`, resolved by a failed HamQTH lookup and so at its
- * country's centre: its namesake in `pins` instead when that one has an exact
- * position, so a failed refresh loses nothing.
+ * The pin to add for `pin`, a typed one: its namesake in `pins` instead when
+ * `pin` is only at its country's centre (no lookup, or a failed one) and the
+ * namesake has an exact position, so a callsign typed alone never loses it.
  */
-export function pinAfterFailedLookup(pins, pin) {
+export function pinToAdd(pins, pin) {
+  if (!pin.approximate) {
+    return pin;
+  }
   const namesake = pins.find((other) => other.call === pin.call);
   return namesake && !namesake.approximate ? namesake : pin;
 }
@@ -143,11 +146,11 @@ function sanitizePin(value) {
     call,
     lat: value.lat,
     lon: normalizeLongitude(value.lon),
-    country: typeof value.country === "string" ? value.country : null,
+    country: textOrNull(value.country),
     approximate: value.approximate === true,
     // Pins saved or exported before HamQTH lookups have neither.
     fromHamqth: value.fromHamqth === true,
-    qth: typeof value.qth === "string" ? value.qth : null,
+    qth: textOrNull(value.qth),
   };
 }
 

@@ -12,7 +12,7 @@ import {
   nextSelectedCall,
   parsePinInput,
   parsePinsFile,
-  pinAfterFailedLookup,
+  pinToAdd,
   pinsFileText,
   resolvePinInput,
   sanitizePins,
@@ -209,12 +209,15 @@ describe("pin list", () => {
     ]);
   });
 
-  test("keeps an exact pin over a failed lookup's country centre", () => {
+  test("keeps an exact pin over a country centre typed for the same call", () => {
     const centre = pin("W1AW", 37.6, -91.87, { country: "United States", approximate: true });
     const exact = pin("W1AW", 41.7, -72.7, { country: "United States", fromHamqth: true });
-    expect(pinAfterFailedLookup([exact, pin("K1ABC", 2, 2)], centre)).toBe(exact);
-    expect(pinAfterFailedLookup([{ ...centre, lat: 0 }], centre)).toBe(centre);
-    expect(pinAfterFailedLookup([pin("K1ABC", 2, 2)], centre)).toBe(centre);
+    expect(pinToAdd([exact, pin("K1ABC", 2, 2)], centre)).toBe(exact);
+    expect(pinToAdd([{ ...centre, lat: 0 }], centre)).toBe(centre);
+    expect(pinToAdd([pin("K1ABC", 2, 2)], centre)).toBe(centre);
+    // An exact position typed or looked up replaces the old one.
+    const moved = { ...exact, lat: 42 };
+    expect(pinToAdd([exact], moved)).toBe(moved);
   });
 
   test("steps a click through pins sharing a dot, then deselects", () => {
@@ -232,13 +235,15 @@ describe("pin list", () => {
     const { pins, skipped } = sanitizePins([
       { call: "w1aw", lat: 41.7, lon: -72.7, country: "United States", approximate: true },
       { call: "W1AW/MM", lat: 10, lon: -30, country: 5, fromHamqth: "yes", qth: 7 },
-      { call: "VK2ABC", lat: -33.87, lon: 151.21, fromHamqth: true, qth: "Sydney" },
+      { call: "VK2ABC", lat: -33.87, lon: 151.21, fromHamqth: true, qth: " Sydney " },
+      { call: "K1ABC", lat: 42.4, lon: -71.1, country: " ", fromHamqth: true, qth: "" },
       { call: "not a call", lat: 0, lon: 0 },
       { call: "K1ABC", lat: 91, lon: 0 },
       null,
       "W1AW",
     ]);
     expect(pins).toEqual([
+      pin("K1ABC", 42.4, -71.1, { fromHamqth: true }), // blank text read as none
       pin("VK2ABC", -33.87, 151.21, { fromHamqth: true, qth: "Sydney" }),
       pin("W1AW", 41.7, -72.7, { country: "United States", approximate: true }),
       pin("W1AW/MM", 10, -30),

@@ -6,17 +6,19 @@
  */
 
 import { describe, test, expect } from "vitest";
-import { geoAzimuthalEquidistant } from "d3-geo";
+import { geoAzimuthalEquidistant, geoDistance } from "d3-geo";
 import { DEG } from "../src/geo/coords.js";
 import {
   CIRCUMFERENCE_KM,
   EARTH_RADIUS_KM,
   initialBearingDeg,
   pathsBetween,
+  samplePathLine,
 } from "../src/geo/greatCircle.js";
 
 const W1AW = { lat: 41.7148, lon: -72.7272 };
 const SYDNEY = { lat: -33.8688, lon: 151.2093 };
+const toLonLat = (place) => [place.lon, place.lat];
 
 // Unit-scale azimuthal projection centred on `center`: a place's screen
 // offset has length = angular distance in radians, direction = bearing.
@@ -81,6 +83,28 @@ describe("short and long paths", () => {
       expect(line.coordinates.at(0)).toEqual([W1AW.lon, W1AW.lat]);
       expect(line.coordinates.at(-1)).toEqual([SYDNEY.lon, SYDNEY.lat]);
     }
+  });
+
+  test("are sampled end to end, a degree or less apart", () => {
+    for (const { line, distanceKm } of [paths.short, paths.long]) {
+      const points = samplePathLine(line, 1);
+      expect(points.at(0)).toEqual(W1AW);
+      expect(points.at(-1).lat).toBeCloseTo(SYDNEY.lat, 9);
+      expect(points.at(-1).lon).toBeCloseTo(SYDNEY.lon, 9);
+      const gapsDeg = points
+        .slice(1)
+        .map((point, i) => geoDistance(toLonLat(points[i]), toLonLat(point)) / DEG);
+      expect(Math.max(...gapsDeg)).toBeLessThanOrEqual(1);
+      // Evenly spaced: the gaps add up to the path, with none to spare.
+      const pathDeg = distanceKm / EARTH_RADIUS_KM / DEG;
+      expect(gapsDeg.reduce((sum, gap) => sum + gap)).toBeCloseTo(pathDeg, 6);
+      expect(points.length).toBeLessThanOrEqual(Math.ceil(pathDeg) + 2);
+    }
+    // The long path's samples pass its far-side point.
+    const farSide = paths.long.line.coordinates[1];
+    const longPoints = samplePathLine(paths.long.line, 1);
+    const nearestRad = Math.min(...longPoints.map((point) => geoDistance(toLonLat(point), farSide)));
+    expect(nearestRad).toBeLessThan(1e-9);
   });
 
   test("the same place has no path", () => {

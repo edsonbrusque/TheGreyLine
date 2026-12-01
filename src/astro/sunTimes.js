@@ -1,5 +1,6 @@
 /**
- * Sunrise, sunset and twilight times at a place, for one local solar day.
+ * Sunrise, sunset and twilight times at a place, for one local solar day
+ * or any other span.
  *
  * Each time is when the Sun's centre crosses an edge from BANDS: the same
  * geometric altitudes the map is shaded by, so a listed sunrise is the
@@ -9,11 +10,15 @@
 import * as Astronomy from "astronomy-engine";
 import { BANDS, sunAltitudeDeg } from "./twilight.js";
 import { DEG_PER_HOUR, subsolarPoint } from "./subpoints.js";
-import { MS_PER_HOUR, startOfUtcDay } from "../time/timeParams.js";
+import { MS_PER_DAY, MS_PER_HOUR, MS_PER_MINUTE, startOfUtcDay } from "../time/timeParams.js";
 
 const RISING = +1;
 const SETTING = -1;
 const SEARCH_DAYS = 1;
+// The Sun crosses an altitude the same way at most about once a day, so a
+// search for the next crossing restarts this long after the last one,
+// clear of the search's own tolerance.
+const RESTART_AFTER_MS = MS_PER_MINUTE;
 // The times depend only on the place and its local day, but the page asks
 // for them every frame of a slider drag: a handful covers home, the target
 // and a day either side.
@@ -62,12 +67,37 @@ export function sunTimes(place, date) {
   return result;
 }
 
+/**
+ * Every crossing of a BANDS edge at `place` from `start` to `end` (Dates),
+ * in time order, as { date, band, rising }: `band` is the BANDS entry whose
+ * lower edge the Sun crosses, `rising` whether it crosses upwards. Found by
+ * the same search as sunTimes(), so the two agree.
+ */
+export function sunCrossings(place, start, end) {
+  const observer = new Astronomy.Observer(place.lat, place.lon, 0);
+  const crossings = [];
+  for (const band of EDGE_BANDS) {
+    for (const direction of [RISING, SETTING]) {
+      let from = start;
+      while (from < end) {
+        const date = findCrossing(observer, direction, from, (end - from) / MS_PER_DAY, band.above);
+        if (!date || date >= end) {
+          break;
+        }
+        crossings.push({ date, band, rising: direction === RISING });
+        from = new Date(date.getTime() + RESTART_AFTER_MS);
+      }
+    }
+  }
+  return crossings.sort((a, b) => a.date - b.date);
+}
+
 function findCrossings(place, start) {
   const observer = new Astronomy.Observer(place.lat, place.lon, 0);
   const startAltitude = sunAltitudeDeg(place.lat, place.lon, subsolarPoint(start));
   return EDGE_BANDS.map((band) => {
-    const morning = findCrossing(observer, RISING, start, band.above);
-    const evening = findCrossing(observer, SETTING, start, band.above);
+    const morning = findCrossing(observer, RISING, start, SEARCH_DAYS, band.above);
+    const evening = findCrossing(observer, SETTING, start, SEARCH_DAYS, band.above);
     let allDay = null;
     if (!morning && !evening) {
       allDay = startAltitude >= band.above ? "above" : "below";
@@ -76,13 +106,15 @@ function findCrossings(place, start) {
   });
 }
 
-function findCrossing(observer, direction, start, altitudeDeg) {
+// The first time from `start`, within `days`, that the Sun crosses
+// `altitudeDeg` in `direction`, or null.
+function findCrossing(observer, direction, start, days, altitudeDeg) {
   const event = Astronomy.SearchAltitude(
     Astronomy.Body.Sun,
     observer,
     direction,
     start,
-    SEARCH_DAYS,
+    days,
     altitudeDeg,
   );
   return event ? event.date : null;

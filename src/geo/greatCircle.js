@@ -34,6 +34,27 @@ function normalizeBearing(deg) {
 }
 
 /**
+ * Points along a path's `line` (from pathsBetween) at most `stepDeg` of arc
+ * apart, evenly spaced along each of its segments, both ends included, as
+ * { lat, lon }.
+ */
+export function samplePathLine(line, stepDeg) {
+  const [first, ...rest] = line.coordinates;
+  const points = [{ lat: first[1], lon: first[0] }];
+  let from = first;
+  for (const to of rest) {
+    const count = Math.max(1, Math.ceil(geoDistance(from, to) / DEG / stepDeg));
+    const along = geoInterpolate(from, to);
+    for (let i = 1; i <= count; i++) {
+      const [lon, lat] = along(i / count);
+      points.push({ lat, lon });
+    }
+    from = to;
+  }
+  return points;
+}
+
+/**
  * The short and long path from `home` to `target`, or null when they are
  * the same place. Each path has `bearingDeg` (leaving home),
  * `returnBearingDeg` (leaving the target towards home), `distanceKm` and

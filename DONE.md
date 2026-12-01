@@ -2,6 +2,16 @@
 
 Engineering narrative of shipped work, newest first. One entry per commit.
 
+## 2026-12-01 19:17 UTC — Best times for home and the target, and a one-column page
+
+The Best times card spans the shown UTC day and the next, so dragging the slider, which spans the first, only moves its marker; results are cached by home, target and day. Each end's bands come from every crossing of a `BANDS` edge, found by `sunCrossings()` with the same `SearchAltitude` call `sunTimes()` makes, so they match the Home table (within 1 s, tested; searches begun at different instants differ by milliseconds). The greyline is civil twilight. Windows are where both ends' civil intervals overlap, found over the span plus a day either side, so one running over midnight UTC is whole and its middle, where Previous and Next land, is right. Stepping searches its own range up to 7 days away. Next is the first window to start after the shown time and Previous the last to end by it, so a step from inside a window always leaves it.
+
+Path darkness is the share of samples, one per degree of arc, where the Sun is below the day edge, every 10 minutes. Each sample is a unit vector, made once, and the test is a dot product with the subsolar point's: the same formula as `sunAltitudeDeg`, and a test checks they agree. Measured on this desktop, a fresh result takes 9–10 ms in Chromium, 43 ms with the CPU throttled 4×. A step that finds no window within 7 days takes 14 ms in Node. The timeline is plain DOM: each track is a CSS gradient with hard stops at the exact times.
+
+The page is now one column, with the time controls in a strip under the map. `--map-height` is the window's height less 350 px. At 1920×940 the header, the map card's other rows and the strip down to its slider took about 340 px (measured), so 10 px are spare. A 360 px floor keeps the map usable. At 1366×630 the map sits on that floor and the slider is still below the window.
+
+Pins typed by callsign got three fixes. A callsign typed alone now keeps an existing exact pin whenever it would only reach the country's centre: without a key, for a call moved by its prefix, or after a failed lookup; before, only the last kept it. Typed pins are numbered as they are submitted, so a HamQTH answer arriving after a later submission's pin was added is dropped when it is for the same call, and otherwise no longer takes the selection from it. An imported blank QTH or country is read as none, as HamQTH's own answers are.
+
 ## 2026-12-01 17:24 UTC — HamQTH lookups for pins typed by callsign alone
 
 A callsign typed without a position is looked up on HamQTH's API v2 (`GET /api/v2/callbook/{call}`, JSON), documented at hamqth.com/developers with its OpenAPI file as the reference. Each visitor saves their own key (`hqk_` and 64 hex digits, created under Apps and API keys) and the site ships none: a key in the bundle would be public, and HamQTH says whoever holds one can act as its owner. HamQTH advises a key field over the callsign and password login, so there is no login at all. The page calls HamQTH directly. Its developers page says every endpoint allows any origin, and curl showed it on 2026-12-01: the preflight answers 204, allowing `Authorization` from any origin, and errors carry the same header, so the page can read a 401.

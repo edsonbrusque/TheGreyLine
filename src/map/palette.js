@@ -1,6 +1,6 @@
 /**
- * Map colours, shared by the basemap, the night shading and the legend so
- * the legend swatches always match what the map draws.
+ * Map colours, shared by the basemap, the night shading, the legend and the
+ * best-times timeline, so the swatches and tracks always match the map.
  */
 
 export const MAP_COLORS = {
@@ -30,10 +30,23 @@ export const BAND_OPACITY = {
 };
 
 /**
- * The colour of land seen through a band's overlay, for legend swatches, as
- * a CSS colour (the same sRGB blend the canvas does).
+ * The colour of land seen through a band's overlay, for the legend swatches
+ * and timeline tracks, as a CSS colour (the same sRGB blend the canvas does).
  */
 export function bandSwatchColor(bandKey) {
-  const nightPercent = BAND_OPACITY[bandKey] * 100;
+  return nightOverLand(BAND_OPACITY[bandKey]);
+}
+
+/**
+ * Land under a path of which `darkShare` (0-1) lies in the dark: day's
+ * colour at 0, night's at 1, as a CSS colour.
+ */
+export function darknessSwatchColor(darkShare) {
+  return nightOverLand(darkShare * BAND_OPACITY.night);
+}
+
+function nightOverLand(opacity) {
+  // Rounded: a gradient may hold hundreds of these.
+  const nightPercent = Math.round(opacity * 1000) / 10;
   return `color-mix(in srgb, rgb(${NIGHT_RGB.join(" ")}) ${nightPercent}%, ${MAP_COLORS.land})`;
 }

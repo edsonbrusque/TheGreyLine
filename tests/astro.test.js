@@ -17,8 +17,8 @@ import {
   bandForAltitude,
   SUNSET_ALTITUDE_DEG,
 } from "../src/astro/twilight.js";
-import { localSolarDay, sunTimes } from "../src/astro/sunTimes.js";
-import { seasonsOfYear } from "../src/time/timeParams.js";
+import { localSolarDay, sunCrossings, sunTimes } from "../src/astro/sunTimes.js";
+import { MS_PER_DAY, seasonsOfYear } from "../src/time/timeParams.js";
 
 const REFERENCE_TIME = new Date("2026-11-30T22:14:00Z");
 const ARCMINUTE = 1 / 60;
@@ -161,6 +161,17 @@ describe("sun times", () => {
   test("Tromsø at the June solstice: up all day, never darker than day", () => {
     const { rows } = sunTimes(TROMSO, new Date("2026-06-21T12:00:00Z"));
     expect(rows.map((row) => row.allDay)).toEqual(["above", "above", "above", "above"]);
+  });
+
+  test("crossings over a span are the sun times' own", () => {
+    const shown = new Date("2026-12-01T15:00:00Z");
+    const { start } = localSolarDay(W1AW, shown);
+    const crossings = sunCrossings(W1AW, start, new Date(start.getTime() + MS_PER_DAY));
+    const expected = sunTimes(W1AW, shown).rows.flatMap(({ band, morning, evening }) => [
+      { date: morning, band, rising: true },
+      { date: evening, band, rising: false },
+    ]);
+    expect(crossings).toEqual(expected.sort((a, b) => a.date - b.date));
   });
 
   test("the local solar day runs between local mean midnights", () => {

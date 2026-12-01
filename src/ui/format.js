@@ -69,9 +69,14 @@ function zoneFormat(timeZone) {
   return format;
 }
 
-/** "20 Mar 14:46 UTC" for the season button tooltips. */
+/** "20 Mar" in UTC. */
+export function formatUtcDayMonth(date) {
+  return UTC_DAY_MONTH_FORMAT.format(date);
+}
+
+/** "20 Mar 14:46 UTC". */
 export function formatUtcShort(date) {
-  return `${UTC_DAY_MONTH_FORMAT.format(date)} ${formatUtcTime(date)} UTC`;
+  return `${formatUtcDayMonth(date)} ${formatUtcTime(date)} UTC`;
 }
 
 /** An angle to one decimal with a true minus sign: "−3.2°". */

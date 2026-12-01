@@ -92,6 +92,7 @@ function stationFromRecord(record) {
   };
 }
 
-function textOrNull(value) {
+/** `value` trimmed, or null when it is not text or is blank. */
+export function textOrNull(value) {
   return typeof value === "string" && value.trim() ? value.trim() : null;
 }
