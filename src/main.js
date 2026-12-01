@@ -1,7 +1,7 @@
 /**
  * App orchestration: owns the state (time, live mode, home, target, pins,
- * view, picking), wires the maps and the panels, and keeps the URL in step
- * with the time shown.
+ * HamQTH key, view, picking), wires the maps and the panels, and keeps the
+ * URL in step with the time shown.
  */
 
 import "./app.css";
@@ -18,10 +18,20 @@ import { loadWorld } from "./map/basemap.js";
 import { createTimeControls } from "./ui/timeControls.js";
 import { createHomePanel } from "./ui/homePanel.js";
 import { createPinsPanel } from "./ui/pinsPanel.js";
+import { createHamqthSettings } from "./ui/hamqthSettings.js";
 import { createPathPanel } from "./ui/pathPanel.js";
 import { createLegend, describePointer, showSky } from "./ui/readouts.js";
 import { formatTimeInZone, formatUtcDay, formatUtcTime } from "./ui/format.js";
-import { loadHome, loadPins, loadView, saveHome, savePins, saveView } from "./storage.js";
+import {
+  loadHamqthKey,
+  loadHome,
+  loadPins,
+  loadView,
+  saveHamqthKey,
+  saveHome,
+  savePins,
+  saveView,
+} from "./storage.js";
 
 // How often the live view checks the clock. It redraws only when the minute
 // changes; 10 s keeps it within a few seconds of the change.
@@ -43,6 +53,7 @@ const state = {
   target: null, // the place picked on the map, for the paths from home
   pins: loadPins(), // sorted by callsign; replaced, never changed in place
   selectedCall: null, // the pin that is the target instead, if any
+  hamqthKey: loadHamqthKey(), // the visitor's HamQTH API key, or null
   view: "world", // the chosen view; one centred on home shows only with a home
   picking: false,
   pointer: null, // map position under the pointer, if any
@@ -124,6 +135,7 @@ const pinsPanel = createPinsPanel(
     importInput: $("#importPinsInput"),
   },
   {
+    getHamqthKey: () => state.hamqthKey,
     onAddPin: (pin) => {
       setPins(mergePins(state.pins, [pin]));
       selectPin(pin.call);
@@ -137,6 +149,22 @@ const pinsPanel = createPinsPanel(
       setPins(state.pins.filter((pin) => pin.call !== call));
     },
     onImportPins: (pins) => setPins(mergePins(state.pins, pins)),
+  },
+);
+
+createHamqthSettings(
+  {
+    form: $("#hamqthForm"),
+    input: $("#hamqthKeyInput"),
+    message: $("#hamqthMessage"),
+    removeButton: $("#removeHamqthKeyButton"),
+  },
+  {
+    hasKey: state.hamqthKey !== null,
+    onSaveKey: (key) => {
+      state.hamqthKey = key;
+      return saveHamqthKey(key);
+    },
   },
 );
 

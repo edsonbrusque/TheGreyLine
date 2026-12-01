@@ -12,21 +12,14 @@ import {
   nextSelectedCall,
   parsePinInput,
   parsePinsFile,
+  pinAfterFailedLookup,
   pinsFileText,
   resolvePinInput,
   sanitizePins,
 } from "../src/pins/pins.js";
 import { loadPins, savePins } from "../src/storage.js";
 import { COUNTRY_FILE_TEXT } from "../src/data/countryFileData.js";
-
-const pin = (call, lat, lon, extra = {}) => ({
-  call,
-  lat,
-  lon,
-  country: null,
-  approximate: false,
-  ...extra,
-});
+import { pin, stubStorage } from "./helpers.js";
 
 describe("callsigns", () => {
   test("upper-cases and checks a callsign", () => {
@@ -182,6 +175,15 @@ describe("typed pins", () => {
     expect(makePin("QQ1ABC", null, null)).toBeNull();
   });
 
+  test("makes a pin at a HamQTH station's position, with its QTH", () => {
+    const usa = { name: "United States", lat: 37.6, lon: -91.87 };
+    const station = { lat: 41.71, lon: -72.73, qth: "Newington", country: "USA" };
+    expect(makePin("W1AW", null, usa, station)).toEqual(
+      pin("W1AW", 41.71, -72.73, { country: "United States", fromHamqth: true, qth: "Newington" }),
+    );
+    expect(makePin("QQ1ABC", null, null, station).country).toBe("USA");
+  });
+
   test("resolves typed text with the bundled country file", async () => {
     expect(await resolvePinInput("w1aw")).toEqual({
       pin: pin("W1AW", 37.6, -91.87, { country: "United States", approximate: true }),
@@ -207,6 +209,14 @@ describe("pin list", () => {
     ]);
   });
 
+  test("keeps an exact pin over a failed lookup's country centre", () => {
+    const centre = pin("W1AW", 37.6, -91.87, { country: "United States", approximate: true });
+    const exact = pin("W1AW", 41.7, -72.7, { country: "United States", fromHamqth: true });
+    expect(pinAfterFailedLookup([exact, pin("K1ABC", 2, 2)], centre)).toBe(exact);
+    expect(pinAfterFailedLookup([{ ...centre, lat: 0 }], centre)).toBe(centre);
+    expect(pinAfterFailedLookup([pin("K1ABC", 2, 2)], centre)).toBe(centre);
+  });
+
   test("steps a click through pins sharing a dot, then deselects", () => {
     const here = [pin("K4ABC", 0, 0), pin("W1AW", 0, 0), pin("W5ABC", 0, 0)];
     expect(nextSelectedCall(here, null)).toBe("K4ABC");
@@ -221,13 +231,15 @@ describe("pin list", () => {
   test("keeps only valid pins from outside data, normalised", () => {
     const { pins, skipped } = sanitizePins([
       { call: "w1aw", lat: 41.7, lon: -72.7, country: "United States", approximate: true },
-      { call: "W1AW/MM", lat: 10, lon: -30, country: 5 },
+      { call: "W1AW/MM", lat: 10, lon: -30, country: 5, fromHamqth: "yes", qth: 7 },
+      { call: "VK2ABC", lat: -33.87, lon: 151.21, fromHamqth: true, qth: "Sydney" },
       { call: "not a call", lat: 0, lon: 0 },
       { call: "K1ABC", lat: 91, lon: 0 },
       null,
       "W1AW",
     ]);
     expect(pins).toEqual([
+      pin("VK2ABC", -33.87, 151.21, { fromHamqth: true, qth: "Sydney" }),
       pin("W1AW", 41.7, -72.7, { country: "United States", approximate: true }),
       pin("W1AW/MM", 10, -30),
     ]);
@@ -250,16 +262,6 @@ describe("saved pins", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
   });
-
-  function stubStorage() {
-    const items = new Map();
-    vi.stubGlobal("localStorage", {
-      getItem: (key) => items.get(key) ?? null,
-      setItem: (key, value) => items.set(key, String(value)),
-      removeItem: (key) => items.delete(key),
-    });
-    return items;
-  }
 
   test("saves and loads the pins", () => {
     stubStorage();

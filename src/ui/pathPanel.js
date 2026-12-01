@@ -4,6 +4,7 @@
  */
 
 import { baseCall } from "../pins/callsign.js";
+import { hamqthProfileUrl } from "../pins/hamqth.js";
 import { fillDefinitionList, fillTableRows } from "./dom.js";
 import { formatBearing, formatKm, formatMiles, formatTimeInZone } from "./format.js";
 import { describeAllDay, eventTimeNode, placeRows } from "./readouts.js";
@@ -42,17 +43,17 @@ export function createPathPanel(elements, { onClearTarget }) {
         return;
       }
       // Rebuilt on every render (the times and the Sun change), which would
-      // drop keyboard focus from the qrz.com link; it is given back, without
-      // scrolling the page back to it once a minute.
-      const linkHadFocus = details.contains(document.activeElement);
+      // drop keyboard focus from a link; it is given back, without scrolling
+      // the page back to it once a minute.
+      const focusedLink = [...details.querySelectorAll("a")].indexOf(document.activeElement);
       fillDefinitionList(details, [
         ...(pin ? pinRows(pin) : []),
         ...(timeZone ? [["Local time", localTimeNode(time, timeZone)]] : []),
         ...placeRows(target, subsolar),
         ...sunriseRows(targetSunTimes, time),
       ]);
-      if (linkHadFocus) {
-        details.querySelector("a")?.focus({ preventScroll: true });
+      if (focusedLink >= 0) {
+        details.querySelectorAll("a")[focusedLink]?.focus({ preventScroll: true });
       }
     },
   };
@@ -77,6 +78,7 @@ function pathHint(home, target, pin, paths) {
 function pinRows(pin) {
   return [
     ["Station", qrzLink(pin.call)],
+    ...(pin.fromHamqth ? [["QTH", hamqthLink(pin)]] : []),
     ["Country", pin.country ?? "—"],
   ];
 }
@@ -85,12 +87,22 @@ function pinRows(pin) {
 // page is its operator's own: VP9/W1AW → W1AW).
 function qrzLink(call) {
   const operator = baseCall(call);
+  return externalLink(QRZ_PAGE_URL + encodeURIComponent(operator), call, `${operator} on qrz.com`);
+}
+
+// The town in the station's HamQTH profile, linked to that profile.
+function hamqthLink(pin) {
+  const text = pin.qth ?? "HamQTH profile";
+  return externalLink(hamqthProfileUrl(pin.call), text, "Position from HamQTH.com");
+}
+
+function externalLink(href, text, title) {
   const link = document.createElement("a");
-  link.href = QRZ_PAGE_URL + encodeURIComponent(operator);
+  link.href = href;
   link.target = "_blank";
   link.rel = "noopener noreferrer";
-  link.title = `${operator} on qrz.com`;
-  link.textContent = call;
+  link.title = title;
+  link.textContent = text;
   return link;
 }
 

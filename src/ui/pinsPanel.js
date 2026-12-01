@@ -5,7 +5,12 @@
 
 import { latLonToLocator } from "../geo/maidenhead.js";
 import { loadCountryFile } from "../pins/countryFile.js";
-import { parsePinsFile, pinsFileText, resolvePinInput } from "../pins/pins.js";
+import {
+  parsePinsFile,
+  pinAfterFailedLookup,
+  pinsFileText,
+  resolvePinInput,
+} from "../pins/pins.js";
 import { showFieldMessage } from "./dom.js";
 
 const INPUT_HELP =
@@ -19,10 +24,13 @@ const EXPORT_FILE_NAME = "thegreyline-pins.json";
 /**
  * `elements` holds the panel's DOM nodes: form, input, message, emptyHint,
  * list, exportButton, importButton and importInput (a hidden file input).
- * Callbacks: onAddPin(pin), onSelectPin(call), onRemovePin(call),
- * onImportPins(pins).
+ * Callbacks: getHamqthKey() (the visitor's HamQTH API key, or null),
+ * onAddPin(pin), onSelectPin(call), onRemovePin(call), onImportPins(pins).
  */
-export function createPinsPanel(elements, { onAddPin, onSelectPin, onRemovePin, onImportPins }) {
+export function createPinsPanel(
+  elements,
+  { getHamqthKey, onAddPin, onSelectPin, onRemovePin, onImportPins },
+) {
   const { form, input, message, emptyHint, list, exportButton, importButton, importInput } =
     elements;
   // What the list shows, to touch the DOM only when that changes: the panel
@@ -31,10 +39,22 @@ export function createPinsPanel(elements, { onAddPin, onSelectPin, onRemovePin, 
   let shownPins = null;
   let shownSelectedCall = null;
   let selectButtons = new Map(); // by callsign
+  const pendingTexts = new Set(); // typed texts still being resolved
 
-  form.addEventListener("submit", (event) => {
+  form.addEventListener("submit", async (event) => {
     event.preventDefault();
-    addTypedPin();
+    // The same text submitted again while HamQTH answers would ask it again;
+    // other text goes ahead, so a call typed meanwhile is not dropped.
+    const submitted = input.value;
+    if (pendingTexts.has(submitted)) {
+      return;
+    }
+    pendingTexts.add(submitted);
+    try {
+      await addTypedPin(submitted);
+    } finally {
+      pendingTexts.delete(submitted);
+    }
   });
   // Fetched while the callsign is being typed, so adding it need not wait.
   input.addEventListener(
@@ -46,19 +66,30 @@ export function createPinsPanel(elements, { onAddPin, onSelectPin, onRemovePin, 
   importButton.addEventListener("click", () => importInput.click());
   importInput.addEventListener("change", importPins);
 
-  async function addTypedPin() {
-    const submitted = input.value;
-    const result = await resolvePinInput(submitted);
+  async function addTypedPin(submitted) {
+    let lookupCall = null; // the callsign asked of HamQTH: W1AW for W1AW/P
+    const result = await resolvePinInput(submitted, {
+      hamqthKey: getHamqthKey(),
+      onLookup: (call) => {
+        lookupCall = call;
+        showMessage(`Looking up ${call} on HamQTH…`, false);
+      },
+    });
     if (result.error) {
-      showMessage(errorMessage(result), true);
+      const text = `${lookupMessage(result.lookupError, lookupCall)} ${errorMessage(result)}`;
+      showMessage(text.trim(), true);
       return;
     }
-    // Typing may have gone on while the country file loaded; keep it.
+    // Typing may have gone on while the country file or HamQTH answered; keep it.
     if (input.value === submitted) {
       input.value = "";
     }
-    showMessage("", false);
-    onAddPin(result.pin);
+    const { lookupError } = result;
+    const pin = lookupError ? pinAfterFailedLookup(shownPins, result.pin) : result.pin;
+    const kept = pin === result.pin ? "" : ` ${pin.call} keeps its position.`;
+    // A refused key needs the visitor to act; the other failures don't.
+    showMessage(lookupMessage(lookupError, lookupCall) + kept, lookupError === "badKey");
+    onAddPin(pin);
   }
 
   // A data: URL needs no cleanup afterwards, and a pins file is small.
@@ -167,7 +198,22 @@ function errorMessage({ error, call }) {
   }
 }
 
-// "FN31pr · United States", or "Centre of United States" for a pin placed by its callsign alone.
+// What went wrong with the HamQTH lookup of `call`, or "" when nothing did.
+// An added pin's list entry already says where it went instead.
+function lookupMessage(lookupError, call) {
+  switch (lookupError) {
+    case "notFound":
+      return `HamQTH has no position for ${call}.`;
+    case "badKey":
+      return "HamQTH refused the API key: create a new one in your HamQTH settings.";
+    case "failed":
+      return `The HamQTH lookup of ${call} failed; add it again later to retry.`;
+    default:
+      return "";
+  }
+}
+
+// "FN31pr · United States", or "Centre of United States" for a pin at its country's centre.
 function describeWhere(pin) {
   if (pin.approximate) {
     return `Centre of ${pin.country ?? "its country"}`;

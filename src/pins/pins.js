@@ -1,13 +1,18 @@
 /**
  * Pins: stations kept by callsign. A pin is { call, lat, lon, country,
- * approximate }: `country` is the entity's name from the country file (null
- * when the file has none), and `approximate` is true when no position was
- * typed, so the pin sits at that country's centre.
+ * approximate, fromHamqth, qth }:
+ * - `country` is the entity's name from the country file, or HamQTH's when
+ *   the file has none (null when neither has one);
+ * - `approximate` is true when the pin sits at that country's centre, with
+ *   no position typed or found on HamQTH;
+ * - `fromHamqth` is true when the position is the one in the station's
+ *   HamQTH profile, and `qth` is that profile's town (or null).
  */
 
 import { isValidLatLon, normalizeLongitude, parsePosition } from "../geo/coords.js";
 import { normalizeCallsign } from "./callsign.js";
 import { entityForCallsign, loadCountryFile } from "./countryFile.js";
+import { hamqthLookupCall, lookupStation } from "./hamqth.js";
 
 const PINS_FILE_FORMAT = "thegreyline-pins";
 const PINS_FILE_VERSION = 1;
@@ -32,37 +37,50 @@ export function parsePinInput(text) {
 }
 
 /**
- * Turns typed text into a pin, looking its callsign up in the country file.
+ * Turns typed text into a pin, looking its callsign up in the country file
+ * and, given a HamQTH API key and no typed position, on HamQTH (see
+ * hamqthLookupCall()); `onLookup(lookupCall)` is called as that lookup
+ * starts, with the callsign asked for (W1AW for W1AW/P).
  * Returns { pin }, or { error, call } where error is:
  * - "input": not a callsign with an optional position (call undefined);
- * - "countryFile": the country file failed to load and no position was typed;
- * - "noCountry": no position was typed and the file has no country for the call.
- * With a typed position, a failed country file only leaves the country out.
+ * - "countryFile": the country file failed to load, and there is no position;
+ * - "noCountry": there is no position, and the file has no country for the call.
+ * With a position, a failed country file only leaves the country out. A
+ * failed HamQTH lookup sets `lookupError` to an error of lookupStation().
  */
-export async function resolvePinInput(text) {
+export async function resolvePinInput(text, { hamqthKey = null, onLookup } = {}) {
   const typed = parsePinInput(text);
   if (!typed) {
     return { error: "input" };
   }
-  let entity = null;
-  try {
-    entity = entityForCallsign(await loadCountryFile(), typed.call);
-  } catch (error) {
-    console.error("Loading the country file failed:", error);
-    if (!typed.position) {
-      return { error: "countryFile", call: typed.call };
-    }
+  const { call, position } = typed;
+  const lookupCall = !position && hamqthKey !== null ? hamqthLookupCall(call) : null;
+  if (lookupCall) {
+    onLookup?.(lookupCall);
   }
-  const pin = makePin(typed.call, typed.position, entity);
-  return pin ? { pin } : { error: "noCountry", call: typed.call };
+  const [countryFile, lookup] = await Promise.all([
+    loadCountryFile().catch((error) => {
+      console.error("Loading the country file failed:", error);
+      return null;
+    }),
+    lookupCall ? lookupStation(lookupCall, hamqthKey) : null,
+  ]);
+  const entity = countryFile && entityForCallsign(countryFile, call);
+  const pin = makePin(call, position, entity, lookup?.station ?? null);
+  const lookupError = lookup?.error;
+  if (!pin) {
+    return { error: countryFile ? "noCountry" : "countryFile", call, lookupError };
+  }
+  return { pin, lookupError };
 }
 
 /**
- * A pin at the typed `position`, or else at the centre of `entity` (from
- * the country file, or null); null when there is neither.
+ * A pin at the typed `position`, or else at a HamQTH `station` (from
+ * lookupStation()), or else at the centre of `entity` (from the country
+ * file); null when there is none of them.
  */
-export function makePin(call, position, entity) {
-  const place = position ?? entity;
+export function makePin(call, position, entity, station = null) {
+  const place = position ?? station ?? entity;
   if (!place) {
     return null;
   }
@@ -70,8 +88,10 @@ export function makePin(call, position, entity) {
     call,
     lat: place.lat,
     lon: place.lon,
-    country: entity?.name ?? null,
-    approximate: !position,
+    country: entity?.name ?? station?.country ?? null,
+    approximate: place === entity,
+    fromHamqth: place === station,
+    qth: station?.qth ?? null,
   };
 }
 
@@ -84,6 +104,16 @@ export function makePin(call, position, entity) {
 export function nextSelectedCall(pins, selectedCall) {
   const index = pins.findIndex((pin) => pin.call === selectedCall);
   return index === pins.length - 1 ? null : pins[index + 1].call;
+}
+
+/**
+ * The pin to add for `pin`, resolved by a failed HamQTH lookup and so at its
+ * country's centre: its namesake in `pins` instead when that one has an exact
+ * position, so a failed refresh loses nothing.
+ */
+export function pinAfterFailedLookup(pins, pin) {
+  const namesake = pins.find((other) => other.call === pin.call);
+  return namesake && !namesake.approximate ? namesake : pin;
 }
 
 /** `pins` with `added` merged in by callsign, an added pin replacing its namesake, sorted by callsign. */
@@ -115,6 +145,9 @@ function sanitizePin(value) {
     lon: normalizeLongitude(value.lon),
     country: typeof value.country === "string" ? value.country : null,
     approximate: value.approximate === true,
+    // Pins saved or exported before HamQTH lookups have neither.
+    fromHamqth: value.fromHamqth === true,
+    qth: typeof value.qth === "string" ? value.qth : null,
   };
 }
 

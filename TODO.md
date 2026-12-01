@@ -9,13 +9,11 @@ A greyline page for radio amateurs at `edsonbrusque.com/thegreyline`, in English
 ### Approach
 
 - **Stack:** vanilla JS with a Vite build and Vitest tests, like RetroChess. Libraries, MIT, ISC or CC0: `d3-geo` (projections, great circles, antimeridian clipping), `topojson-client` + `world-atlas` (Natural Earth 1:50m land and borders, public domain; 243 KB gzipped, loaded after the page), `astronomy-engine` (Sun and Moon positions, rise/set and twilight times), `@photostructure/tz-lookup` (time zone by position).
-- **HamQTH:** a pin typed without a position is looked up on HamQTH before it falls back to its country's centre from cty.dat. It needs a free account: the user's own API key is kept in their browser, and HamQTH asks for a visible "Data provided by HamQTH.com".
 - **Best times:** for home and a pin over the next 48 h: a timeline of day, twilight and night at both ends; the windows when both are in the greyline at once; and how much of the short and long path is dark, hour by hour. Band hints follow rules of thumb (a dark path favours 160–40 m; a sunlit path with high solar flux favours 20–10 m; high Kp hurts polar paths) and are labelled as rules of thumb.
 - **Conditions:** solar flux, Kp and A index from NOAA SWPC, which browsers are allowed to call directly (checked).
 
 ### Phases
 
-4. **HamQTH lookup.** API key setup, lookup, attribution.
 5. **Best times.** Greyline-overlap windows, path-darkness timeline, band hints.
 6. **Conditions.** The NOAA SWPC solar panel.
 

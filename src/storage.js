@@ -4,11 +4,13 @@
  */
 
 import { isValidLatLon } from "./geo/coords.js";
+import { isHamqthKey } from "./pins/hamqth.js";
 import { sanitizePins } from "./pins/pins.js";
 
 const HOME_KEY = "thegreyline.home";
 const VIEW_KEY = "thegreyline.view";
 const PINS_KEY = "thegreyline.pins";
+const HAMQTH_KEY_ITEM = "thegreyline.hamqthKey"; // the storage item holding the HamQTH API key
 
 /** The saved home as { lat, lon }, or null. */
 export function loadHome() {
@@ -44,6 +46,17 @@ export function loadPins() {
 /** Saves the pins. Returns false when the browser refuses storage. */
 export function savePins(pins) {
   return writeJson(PINS_KEY, pins);
+}
+
+/** The saved HamQTH API key, or null. */
+export function loadHamqthKey() {
+  const saved = readJson(HAMQTH_KEY_ITEM);
+  return isHamqthKey(saved) ? saved : null;
+}
+
+/** Saves (or, with null, forgets) the HamQTH API key. Returns false when the browser refuses storage. */
+export function saveHamqthKey(key) {
+  return writeJson(HAMQTH_KEY_ITEM, key);
 }
 
 function readJson(key) {
