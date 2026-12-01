@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>The Grey Line - day, night and greyline map for radio amateurs</title>
+    <meta
+      name="description"
+      content="Live world map of day, twilight and night with the greyline, Sun and Moon positions and your home station, for radio amateurs."
+    />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <h1>The Grey Line</h1>
+      </div>
+      <p class="tagline">Day, night and the greyline, for radio amateurs</p>
+    </header>
+
+    <main class="layout">
+      <section class="map-card" aria-label="World map">
+        <div class="map-head">
+          <div class="time-readout">
+            <span id="timeUtc" class="time-utc"></span>
+            <span id="liveBadge" class="live-badge"></span>
+          </div>
+          <span id="timeLocal" class="time-local"></span>
+        </div>
+        <div class="map-frame">
+          <canvas
+            id="map"
+            role="img"
+            aria-label="World map showing day, twilight bands and night, with the Sun, the Moon and home"
+          ></canvas>
+        </div>
+        <p id="pointerReadout" class="pointer-readout"></p>
+        <ul id="legend" class="legend"></ul>
+      </section>
+
+      <aside class="sidebar">
+        <section class="panel" aria-labelledby="timeHeading">
+          <div class="panel-head">
+            <h2 id="timeHeading">Time <span class="muted">UTC</span></h2>
+            <button id="nowButton" type="button" class="btn btn-accent">Now</button>
+          </div>
+          <div class="time-inputs">
+            <label>Date <input id="dateInput" type="date" required /></label>
+            <label>Time <input id="timeInput" type="time" step="60" required /></label>
+          </div>
+          <input
+            id="timeSlider"
+            class="time-slider"
+            type="range"
+            min="0"
+            max="1439"
+            step="1"
+            aria-label="Time of day, UTC"
+          />
+          <div class="slider-scale" aria-hidden="true">
+            <span>00</span><span>06</span><span>12</span><span>18</span><span>24</span>
+          </div>
+          <div id="jumps" class="button-grid jumps"></div>
+          <div id="seasons" class="button-grid seasons"></div>
+        </section>
+
+        <section class="panel" aria-labelledby="homeHeading">
+          <div class="panel-head">
+            <h2 id="homeHeading">Home</h2>
+          </div>
+          <form id="homeForm" class="home-form">
+            <input
+              id="homeInput"
+              type="text"
+              placeholder="Locator or lat, lon"
+              aria-label="Home locator, or latitude and longitude"
+              autocomplete="off"
+              spellcheck="false"
+            />
+            <button type="submit" class="btn">Set</button>
+          </form>
+          <div class="home-actions">
+            <button id="pickHomeButton" type="button" class="btn btn-small">Pick on map</button>
+            <button id="clearHomeButton" type="button" class="btn btn-small">Clear</button>
+          </div>
+          <p id="homeMessage" class="field-message" aria-live="polite"></p>
+          <dl id="homeDetails" class="details"></dl>
+        </section>
+
+        <section class="panel" aria-labelledby="skyHeading">
+          <div class="panel-head">
+            <h2 id="skyHeading">Sun and Moon</h2>
+          </div>
+          <dl id="skyDetails" class="details"></dl>
+        </section>
+      </aside>
+    </main>
+
+    <footer class="footer">
+      <span>The Grey Line <span id="appVersion"></span> · © 2026 Edson Brusque · MIT License</span>
+      <span>
+        Coastlines: Natural Earth · Positions: Astronomy Engine ·
+        <a href="third-party-licenses.txt">Third-party licenses</a>
+      </span>
+    </footer>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
