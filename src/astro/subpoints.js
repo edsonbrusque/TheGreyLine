@@ -11,7 +11,8 @@
 import * as Astronomy from "astronomy-engine";
 import { normalizeLongitude } from "../geo/coords.js";
 
-const HOURS_TO_DEGREES = 15;
+// The Earth turns 15° an hour: hours of right ascension or local time to degrees.
+export const DEG_PER_HOUR = 15;
 
 /** Sub-point of `body` (Astronomy.Body.Sun or .Moon) at `date`, as { lat, lon }. */
 function subPoint(body, date) {
@@ -25,7 +26,7 @@ function subPoint(body, date) {
   return {
     lat: equatorial.dec,
     lon: normalizeLongitude(
-      (equatorial.ra - greenwichSiderealHours) * HOURS_TO_DEGREES,
+      (equatorial.ra - greenwichSiderealHours) * DEG_PER_HOUR,
     ),
   };
 }

@@ -1,6 +1,6 @@
 /**
- * The static map underneath the shading: ocean, graticule, land, borders and
- * coastlines from Natural Earth (via the world-atlas package).
+ * The static map underneath the shading: ocean, the view's grid lines, land,
+ * borders and coastlines from Natural Earth (via the world-atlas package).
  */
 
 import { geoGraticule, geoPath } from "d3-geo";
@@ -32,8 +32,12 @@ export async function loadWorld() {
   };
 }
 
-/** Draws the basemap with `projection` into `ctx`; `world` may still be null while loading. */
-export function drawBasemap(ctx, projection, world) {
+/**
+ * Draws the basemap with `projection` into `ctx`; `world` may still be null
+ * while loading. `drawGrid(ctx, path)` draws the view's grid lines over the
+ * ocean and under the land, `path` being a d3 geoPath for the projection.
+ */
+export function drawBasemap(ctx, projection, world, drawGrid) {
   const path = geoPath(projection, ctx);
 
   ctx.beginPath();
@@ -41,8 +45,7 @@ export function drawBasemap(ctx, projection, world) {
   ctx.fillStyle = MAP_COLORS.ocean;
   ctx.fill();
 
-  strokePath(ctx, path, geoGraticule().step([GRATICULE_STEP_DEG, GRATICULE_STEP_DEG])(), MAP_COLORS.graticule, 1);
-  strokePath(ctx, path, EQUATOR, MAP_COLORS.equator, 1);
+  drawGrid(ctx, path);
 
   if (!world) {
     return;
@@ -56,6 +59,12 @@ export function drawBasemap(ctx, projection, world) {
   ctx.strokeStyle = MAP_COLORS.coast;
   ctx.lineWidth = 0.7;
   ctx.stroke(land);
+}
+
+/** Latitude/longitude lines every 30°, with the equator stronger. */
+export function drawGraticule(ctx, path) {
+  strokePath(ctx, path, geoGraticule().step([GRATICULE_STEP_DEG, GRATICULE_STEP_DEG])(), MAP_COLORS.graticule, 1);
+  strokePath(ctx, path, EQUATOR, MAP_COLORS.equator, 1);
 }
 
 function strokePath(ctx, path, geometry, color, lineWidth) {

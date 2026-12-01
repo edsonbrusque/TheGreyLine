@@ -13,10 +13,10 @@ npm install
 npm run dev                              # dev server
 npm test                                 # Vitest, once
 npm run build                            # relative asset URLs (base "./"): the same dist/ works under any path
-pwsh ./deploy.ps1 [-SkipTests] [-SkipBuild]
+pwsh ./deploy.ps1 [-SkipTests] [-SkipBuild] [-Preview]
 ```
 
-`deploy.ps1` tests, builds, swaps only `/thegreyline` on the server (old folder removed, staged one renamed in), mirrors `dist/` into the local copy of the docroot, then fetches the page and its script over HTTPS. The SSH host and both paths live in the gitignored `deploy.local.ps1` (format: `deploy.local.example.ps1`), so the repository can be public; a fresh clone must create it before deploying.
+`deploy.ps1` tests, builds, swaps only `/thegreyline` on the server (old folder removed, staged one renamed in), mirrors `dist/` into the local copy of the docroot, then fetches the page and its script over HTTPS. `-Preview` does the same for `/thegreyline/preview`, leaving the live page alone; the next normal deploy replaces the whole folder and so removes the preview. The SSH host and both paths live in the gitignored `deploy.local.ps1` (format: `deploy.local.example.ps1`), so the repository can be public; a fresh clone must create it before deploying.
 
 The build also writes `dist/third-party-licenses.txt` (Vite `build.license`): the bundled libraries' MIT/ISC notices, which their licenses require to ship with copies. The page footer links to it. astronomy-engine ships no LICENSE file, so that list names it without text; its notice is kept instead as the `@preserve` comment in the JS bundle (`comments.legal` in `vite.config.js`). The project itself is MIT ([LICENSE](LICENSE)).
 
@@ -24,24 +24,26 @@ The build also writes `dist/third-party-licenses.txt` (Vite `build.license`): th
 
 | Path | Role |
 |---|---|
-| `src/main.js` | Owns the state (time, live mode, home, picking, pointer), wires map and panels, keeps `?iso=` in the URL |
+| `src/main.js` | Owns the state (time, live mode, home, target, view, picking, pointer), wires the maps and panels, shows the chosen view, keeps `?iso=` in the URL |
 | `src/astro/subpoints.js` | Subsolar/sublunar points (geocentric, of-date, via astronomy-engine) and Moon phase |
 | `src/astro/twilight.js` | Band thresholds, `BANDS`, spherical Sun altitude |
-| `src/geo/` | `coords.js` (parse/format lat/lon), `maidenhead.js` (locator ↔ lat/lon) |
-| `src/time/timeParams.js` | `?iso=` format, minute arithmetic, equinoxes/solstices |
-| `src/map/worldMap.js` | Canvas (`#map` in `app.css` sets its 2:1 size), equirectangular projection, base layer at device pixels, shade layer at CSS pixels, pointer events |
-| `src/map/shading.js` | Fills an ImageData with the per-pixel night overlay, opacity looked up by sin(altitude) |
-| `src/map/basemap.js` | Ocean, graticule, land, borders; lazy-loads `world-atlas/countries-50m.json` as its own JS chunk (not a .json fetch: the server gzips JS but not JSON) |
-| `src/map/markers.js`, `palette.js` | Sun/Moon/home symbols (their own colours); basemap and night colours and band opacities |
-| `src/ui/` | `timeControls.js`, `homePanel.js`, `readouts.js` (legend, pointer line, Sun/Moon panel, `describePlace`), `format.js`, `dom.js` |
+| `src/astro/sunTimes.js` | A place's crossings of each `BANDS` edge over its local solar day (astronomy-engine `SearchAltitude`), cached |
+| `src/geo/` | `coords.js` (parse/format lat/lon), `maidenhead.js` (locator ↔ lat/lon), `greatCircle.js` (bearings, distances, short/long path lines) |
+| `src/time/timeParams.js` | `?iso=` format, minute and day arithmetic, equinoxes/solstices |
+| `src/map/mapView.js` | One canvas showing one view: base layer at device pixels, shade layer at CSS pixels (clipped to the disc in the azimuthal view), paths, markers, pointer events; draws only while shown |
+| `src/map/views.js` | World (equirectangular) and azimuthal (centred on home) views; `fit()` gives a canvas size its projection, shading, grid, labels and hit test. `#worldMap` and `#azimuthalMap` in `app.css` size the canvases |
+| `src/map/shading.js` | Fills an ImageData with the per-pixel night overlay for either projection, whole 32-bit pixels looked up by sin(altitude) |
+| `src/map/basemap.js` | Ocean, the view's grid, land, borders; lazy-loads `world-atlas/countries-50m.json` as its own JS chunk (not a .json fetch: the server gzips JS but not JSON) |
+| `src/map/markers.js`, `palette.js` | Sun/Moon/home/target symbols and path styles (their own colours); basemap and night colours and band opacities |
+| `src/ui/` | `timeControls.js`, `homePanel.js`, `pathPanel.js`, `readouts.js` (legend, pointer line, sun-times table, Sun/Moon panel, `describePlace`), `format.js`, `dom.js` |
 | `src/storage.js` | localStorage (keys prefixed `thegreyline.`); never throws |
-| `tests/` | Unit tests; the astronomy tests check against timeanddate.com values for 2026-11-30 22:14 UTC |
+| `tests/` | Unit tests. The astronomy tests check against timeanddate.com (its Day and Night map for 2026-11-30 22:14 UTC, its sun pages for sun times); the shading tests compare pixels with d3's inverse projection |
 
 ## Conventions
 
 - Angles in degrees, north and east positive; longitudes normalised to [-180, 180).
 - Time is UTC everywhere inside the app; local time is display-only. `state.time` is always whole minutes (`main.js` floors every time it stores), so the live view redraws once a minute.
-- Sun altitude is geometric (Sun's centre, no refraction) from the subsolar point; the day edge is −0.833° so it matches official sunrise/sunset, and bands follow `BANDS` in `twilight.js`. The shading, the legend and the readouts all derive from `BANDS` and `palette.js`; change them there.
+- Sun altitude is geometric (Sun's centre, no refraction) from the subsolar point; the day edge is −0.833° so it matches official sunrise/sunset, and bands follow `BANDS` in `twilight.js`. The shading, the legend, the readouts and the sun times (the Home table's row names are each band's `edgeLabel`) all derive from `BANDS` and `palette.js`; change them there.
 - Version: `package.json` is the single source, injected as `__APP_VERSION__` (see `src/version.js`).
 
 ## Gotchas

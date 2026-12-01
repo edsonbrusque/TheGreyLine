@@ -7,7 +7,7 @@ tmp/
 
 # Local cross-session memory for Claude + working notes. Gitignored on purpose: it holds WIP and
 # personal context not meant for git history, and rides the C:\Devel folder sync between machines.
-MEMORY.local.md
+*.local.md
 
 # deploy.ps1's server-specific settings (SSH host, server and local paths), kept
 # out of the repository; deploy.local.example.ps1 shows the format.

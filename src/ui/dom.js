@@ -19,15 +19,41 @@ export function onPixelRatioChange(callback) {
   );
 }
 
-/** Replaces the contents of a <dl> with [term, value] rows. */
+/** Replaces the contents of a <dl> with [term, value] rows; a value is text or a node. */
 export function fillDefinitionList(list, rows) {
   list.replaceChildren(
     ...rows.flatMap(([term, value]) => {
       const dt = document.createElement("dt");
       dt.textContent = term;
       const dd = document.createElement("dd");
-      dd.textContent = value;
+      dd.append(value);
       return [dt, dd];
+    }),
+  );
+}
+
+/**
+ * Replaces a table body with rows of [label, ...cells]: the label becomes
+ * the row's header, each cell text or a node. A row with fewer cells than
+ * `columns` (not counting the label) stretches its last cell over the rest.
+ */
+export function fillTableRows(body, rows, columns) {
+  body.replaceChildren(
+    ...rows.map(([label, ...cells]) => {
+      const row = document.createElement("tr");
+      const header = document.createElement("th");
+      header.scope = "row";
+      header.textContent = label;
+      row.append(header);
+      cells.forEach((content, index) => {
+        const cell = document.createElement("td");
+        cell.append(content);
+        if (index === cells.length - 1) {
+          cell.colSpan = columns - index;
+        }
+        row.append(cell);
+      });
+      return row;
     }),
   );
 }

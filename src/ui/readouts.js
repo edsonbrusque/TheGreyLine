@@ -1,17 +1,35 @@
 /**
- * Read-only displays: the map legend, the pointer readout under the map and
- * the Sun and Moon panel.
+ * Read-only displays: the map legend, the pointer readout under the map,
+ * the sun-times table and the Sun and Moon panel.
  */
 
 import { BANDS, sunAltitudeDeg, bandForAltitude } from "../astro/twilight.js";
 import { formatLatLonDM } from "../geo/coords.js";
+import { pathsBetween } from "../geo/greatCircle.js";
 import { latLonToLocator } from "../geo/maidenhead.js";
 import { bandSwatchColor } from "../map/palette.js";
-import { drawSun, drawMoon, drawHome } from "../map/markers.js";
-import { fillDefinitionList, onPixelRatioChange } from "./dom.js";
-import { formatDegrees } from "./format.js";
+import {
+  drawSun,
+  drawMoon,
+  drawHome,
+  drawTarget,
+  drawShortPathSample,
+  drawLongPathSample,
+} from "../map/markers.js";
+import { fillDefinitionList, fillTableRows, onPixelRatioChange } from "./dom.js";
+import { utcDaysBetween } from "../time/timeParams.js";
+import {
+  formatBearing,
+  formatDegrees,
+  formatKm,
+  formatMiles,
+  formatUtcDay,
+  formatUtcTime,
+} from "./format.js";
 
 const LEGEND_ICON_SIZE = 22;
+// A sun-times row: the event's name, then its morning and evening times.
+const SUN_TIMES_COLUMNS = 2;
 
 /**
  * Fills the legend: one swatch per band, then the map symbols. The symbols
@@ -34,6 +52,9 @@ function fillLegend(list) {
     [drawSun, "Sun overhead"],
     [drawMoon, "Moon overhead"],
     [drawHome, "Home"],
+    [drawTarget, "Target"],
+    [drawShortPathSample, "Short path"],
+    [drawLongPathSample, "Long path"],
   ];
   for (const [draw, label] of symbols) {
     list.append(legendItem(symbolIcon(draw), label));
@@ -66,7 +87,7 @@ function symbolIcon(draw) {
 
 /**
  * What the app shows about a place ({ lat, lon }), formatted: position,
- * locator, Sun altitude and light. Shared by the pointer line and home panel.
+ * locator, Sun altitude and light. Shared by the pointer line and the panels.
  */
 export function describePlace(place, subsolar) {
   const altitude = sunAltitudeDeg(place.lat, place.lon, subsolar);
@@ -78,10 +99,83 @@ export function describePlace(place, subsolar) {
   };
 }
 
-/** The pointer line under the map: "position · locator · Sun −3.2° · Civil twilight". */
-export function describePointer(place, subsolar) {
+/** describePlace() as [term, value] rows for a panel's details list. */
+export function placeRows(place, subsolar) {
   const facts = describePlace(place, subsolar);
-  return [facts.position, facts.locator, `Sun ${facts.sunAltitude}`, facts.light].join(" · ");
+  return [
+    ["Locator", facts.locator],
+    ["Position", facts.position],
+    ["Sun altitude", facts.sunAltitude],
+    ["Light", facts.light],
+  ];
+}
+
+/**
+ * The pointer line under the map: "position · locator · Sun −3.2° · Civil
+ * twilight", then, with a home, the short path to it: "243°, 16,215 km
+ * (10,075 mi) from home".
+ */
+export function describePointer(place, subsolar, home) {
+  const facts = describePlace(place, subsolar);
+  const parts = [facts.position, facts.locator, `Sun ${facts.sunAltitude}`, facts.light];
+  if (home) {
+    const paths = pathsBetween(home, place);
+    parts.push(
+      paths
+        ? `${formatBearing(paths.short.bearingDeg)}, ${formatKm(paths.short.distanceKm)} (${formatMiles(paths.short.distanceKm)}) from home`
+        : "at home",
+    );
+  }
+  return parts.join(" · ");
+}
+
+/**
+ * Fills a table body with one row per band edge from sunTimes(): the
+ * event's name, then the morning and evening times in UTC, marked when on
+ * another UTC date than `shownDate` (see eventTimeNode).
+ */
+export function fillSunTimesTable(body, rows, shownDate) {
+  fillTableRows(
+    body,
+    rows.map(({ band, morning, evening, allDay }) =>
+      allDay
+        ? [band.edgeLabel, describeAllDay(band, allDay)]
+        : [band.edgeLabel, eventTimeNode(morning, shownDate), eventTimeNode(evening, shownDate)],
+    ),
+    SUN_TIMES_COLUMNS,
+  );
+}
+
+/** "Sun up all day" for the day edge, "Sun above −6.0° all day" for a twilight edge. */
+export function describeAllDay(band, allDay) {
+  if (band.key === "day") {
+    return allDay === "above" ? "Sun up all day" : "Sun down all day";
+  }
+  return `Sun ${allDay} ${formatDegrees(band.above)} all day`;
+}
+
+/**
+ * A crossing's time in UTC, "11:58", or "—" when there is none that day.
+ * A place's day can straddle two UTC dates, so a time on another UTC date
+ * than `shownDate` (the moment the page shows) gets a small "+1d" or "−1d",
+ * titled with its full date.
+ */
+export function eventTimeNode(date, shownDate) {
+  const node = document.createElement("span");
+  if (!date) {
+    node.textContent = "—";
+    return node;
+  }
+  node.textContent = formatUtcTime(date);
+  const days = utcDaysBetween(shownDate, date);
+  if (days !== 0) {
+    const marker = document.createElement("span");
+    marker.className = "day-offset";
+    marker.textContent = `${days > 0 ? "+" : "−"}${Math.abs(days)}d`;
+    marker.title = formatUtcDay(date);
+    node.append(marker);
+  }
+  return node;
 }
 
 /** Fills the Sun and Moon panel. */

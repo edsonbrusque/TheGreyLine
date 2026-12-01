@@ -1,19 +1,24 @@
 /**
- * App orchestration: owns the state (time, live mode, home, picking), wires
- * the map and the panels, and keeps the URL in step with the time shown.
+ * App orchestration: owns the state (time, live mode, home, target, view,
+ * picking), wires the maps and the panels, and keeps the URL in step with
+ * the time shown.
  */
 
 import "./app.css";
 import { APP_VERSION } from "./version.js";
 import { subsolarPoint, sublunarPoint, moonPhase } from "./astro/subpoints.js";
+import { sunTimes } from "./astro/sunTimes.js";
+import { pathsBetween } from "./geo/greatCircle.js";
 import { floorToMinute, formatIsoParam, parseIsoParam } from "./time/timeParams.js";
-import { createWorldMap } from "./map/worldMap.js";
+import { createMapView } from "./map/mapView.js";
+import { AZIMUTHAL_VIEW, WORLD_VIEW } from "./map/views.js";
 import { loadWorld } from "./map/basemap.js";
 import { createTimeControls } from "./ui/timeControls.js";
 import { createHomePanel } from "./ui/homePanel.js";
+import { createPathPanel } from "./ui/pathPanel.js";
 import { createLegend, describePointer, showSky } from "./ui/readouts.js";
 import { formatLocal, formatUtcDay, formatUtcTime } from "./ui/format.js";
-import { loadHome, saveHome } from "./storage.js";
+import { loadHome, loadView, saveHome, saveView } from "./storage.js";
 
 // How often the live view checks the clock. It redraws only when the minute
 // changes; 10 s keeps it within a few seconds of the change.
@@ -23,6 +28,7 @@ const LIVE_CHECK_MS = 10_000;
 const URL_SYNC_DELAY_MS = 300;
 const POINTER_HINT = "Point at the map for position, locator and Sun altitude.";
 const WORLD_LOAD_ERROR = "Coastlines could not be loaded; reload the page to try again.";
+const VIEW_NEEDS_HOME = "Set home first: this view is centred on it.";
 
 const $ = (selector) => document.querySelector(selector);
 
@@ -31,13 +37,15 @@ const state = {
   time: initialTime ?? floorToMinute(new Date()), // always whole minutes
   live: !initialTime,
   home: loadHome(),
+  target: null, // the place picked on the map, for the paths from home
+  view: "world", // the chosen view; one centred on home shows only with a home
   picking: false,
   pointer: null, // map position under the pointer, if any
   worldError: false, // the coastlines failed to load
   scene: null, // what render() derived from the time: subsolar, sublunar, phase
 };
 
-const map = createWorldMap($("#map"), {
+const mapCallbacks = {
   onPointer: (position) => {
     state.pointer = position;
     showPointer();
@@ -46,9 +54,21 @@ const map = createWorldMap($("#map"), {
     if (state.picking) {
       setHome(position);
       setPicking(false);
+    } else if (state.home) {
+      setTarget(position);
     }
   },
-});
+};
+// The views by name, in switch order; the first is the fallback while a
+// view centred on home has no home to centre on.
+const maps = {
+  world: mapEntry(WORLD_VIEW, "#worldMap", "#worldViewButton"),
+  azimuthal: mapEntry(AZIMUTHAL_VIEW, "#azimuthalMap", "#azimuthalViewButton"),
+};
+const savedView = loadView();
+if (Object.hasOwn(maps, savedView)) {
+  state.view = savedView;
+}
 
 const timeControls = createTimeControls(
   {
@@ -74,6 +94,9 @@ const homePanel = createHomePanel(
     clearButton: $("#clearHomeButton"),
     message: $("#homeMessage"),
     details: $("#homeDetails"),
+    sunTable: $("#homeSunTable"),
+    sunCaption: $("#homeSunCaption"),
+    sunRows: $("#homeSunRows"),
   },
   {
     onSetHome: setHome,
@@ -82,11 +105,31 @@ const homePanel = createHomePanel(
   },
 );
 
+const pathPanel = createPathPanel(
+  {
+    hint: $("#pathHint"),
+    table: $("#pathTable"),
+    rows: $("#pathRows"),
+    details: $("#pathDetails"),
+    clearButton: $("#clearTargetButton"),
+  },
+  { onClearTarget: () => setTarget(null) },
+);
+
+for (const [view, { button }] of Object.entries(maps)) {
+  button.addEventListener("click", () => setView(view));
+}
+
 createLegend($("#legend"));
 $("#appVersion").textContent = `v${APP_VERSION}`;
 
 loadWorld()
-  .then(map.setWorld)
+  .then((world) => {
+    for (const { map } of Object.values(maps)) {
+      map.setWorld(world);
+    }
+    scheduleRender();
+  })
   .catch((error) => {
     console.error("Loading the coastlines failed:", error);
     state.worldError = true;
@@ -100,8 +143,13 @@ document.addEventListener("visibilitychange", () => {
   }
 });
 document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape" && state.picking) {
+  if (event.key !== "Escape") {
+    return;
+  }
+  if (state.picking) {
     setPicking(false);
+  } else if (state.target && !isTypingField(event.target)) {
+    setTarget(null);
   }
 });
 
@@ -129,6 +177,9 @@ function refreshLiveTime() {
 
 function setHome(home) {
   state.home = home;
+  if (!home) {
+    state.target = null;
+  }
   const saved = saveHome(home);
   homePanel.showMessage(
     saved ? "" : "This browser would not save it; home lasts until the page is closed.",
@@ -137,9 +188,30 @@ function setHome(home) {
   scheduleRender();
 }
 
+function setTarget(target) {
+  state.target = target;
+  scheduleRender();
+}
+
+// Escape typed in a field belongs to that field (abandoning a typed locator
+// or date), so it does not also clear the target. The slider takes no typing.
+function isTypingField(element) {
+  return element instanceof Element && element.matches('input:not([type="range"]), textarea');
+}
+
+// Not being able to save the view costs only the choice on the next visit,
+// so a refusal is not reported.
+function setView(view) {
+  state.view = view;
+  saveView(view);
+  scheduleRender();
+}
+
 function setPicking(picking) {
   state.picking = picking;
-  map.setPicking(picking);
+  for (const { map } of Object.values(maps)) {
+    map.setPicking(picking);
+  }
   scheduleRender();
 }
 
@@ -181,12 +253,68 @@ function render() {
     phase: moonPhase(state.time),
   };
   state.scene = scene;
-  map.setScene({ subsolar: scene.subsolar, sublunar: scene.sublunar, home: state.home });
+  const paths = state.home && state.target ? pathsBetween(state.home, state.target) : null;
+  showMap({
+    subsolar: scene.subsolar,
+    sublunar: scene.sublunar,
+    home: state.home,
+    target: state.target,
+    paths,
+  });
   timeControls.show(state.time, state.live);
-  homePanel.show({ home: state.home, subsolar: scene.subsolar, picking: state.picking });
+  homePanel.show({
+    home: state.home,
+    time: state.time,
+    subsolar: scene.subsolar,
+    picking: state.picking,
+    sunTimes: state.home && sunTimes(state.home, state.time),
+  });
+  pathPanel.show({
+    home: state.home,
+    target: state.target,
+    paths,
+    time: state.time,
+    subsolar: scene.subsolar,
+    targetSunTimes: state.target && sunTimes(state.target, state.time),
+  });
   showSky($("#skyDetails"), scene);
   showTimeHeader();
   showPointer();
+}
+
+function mapEntry(view, canvasSelector, buttonSelector) {
+  const canvas = $(canvasSelector);
+  return {
+    view,
+    canvas,
+    button: $(buttonSelector),
+    map: createMapView(canvas, view, mapCallbacks),
+  };
+}
+
+// A view centred on home can show only once there is a home.
+function isAvailable({ view }) {
+  return !view.centredOnHome || state.home !== null;
+}
+
+// Shows the chosen view, or the first available one while it cannot show.
+// Only the visible map is drawn; a hidden one catches up when it shows again.
+function showMap(mapScene) {
+  const shown = isAvailable(maps[state.view])
+    ? state.view
+    : Object.keys(maps).find((name) => isAvailable(maps[name]));
+  for (const [name, entry] of Object.entries(maps)) {
+    const available = isAvailable(entry);
+    const isShown = name === shown;
+    entry.canvas.hidden = !isShown;
+    entry.button.disabled = !available;
+    entry.button.title = available ? "" : VIEW_NEEDS_HOME;
+    entry.button.classList.toggle("is-active", isShown);
+    entry.button.setAttribute("aria-pressed", String(isShown));
+    if (isShown) {
+      entry.map.setScene(mapScene);
+    }
+  }
 }
 
 function showTimeHeader() {
@@ -202,7 +330,7 @@ function showTimeHeader() {
 function showPointer() {
   let text = POINTER_HINT;
   if (state.pointer) {
-    text = describePointer(state.pointer, state.scene.subsolar);
+    text = describePointer(state.pointer, state.scene.subsolar, state.home);
   } else if (state.worldError) {
     text = WORLD_LOAD_ERROR;
   }

@@ -10,6 +10,10 @@ export const MAP_COLORS = {
   border: "rgba(94, 111, 134, 0.45)",
   graticule: "rgba(40, 70, 110, 0.16)",
   equator: "rgba(40, 70, 110, 0.38)",
+  rangeLabel: "rgba(40, 70, 110, 0.9)",
+  rangeLabelHalo: "rgba(255, 255, 255, 0.7)",
+  // Bearing labels sit outside the azimuthal disc, on the page: --muted in app.css.
+  rimLabel: "#8b9bb0",
 };
 
 // The night overlay is one colour laid over the map at a growing opacity.

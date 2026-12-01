@@ -1,0 +1,77 @@
+/**
+ * Great-circle paths between two places: distance, bearings, and the short
+ * and long path as lines d3 draws on any projection.
+ *
+ * The Earth is a sphere of mean radius 6371 km here, the usual choice for
+ * beam headings; distances on the WGS84 ellipsoid differ by up to about 0.5%.
+ */
+
+import { geoDistance, geoInterpolate } from "d3-geo";
+import { DEG, normalizeLongitude } from "./coords.js";
+
+export const EARTH_RADIUS_KM = 6371;
+export const CIRCUMFERENCE_KM = 2 * Math.PI * EARTH_RADIUS_KM;
+
+// Below this angular separation (radians, about 6 mm on the ground) two
+// places count as one, or as exact antipodes.
+const SAME_POINT_RAD = 1e-9;
+
+const toLonLat = (place) => [place.lon, place.lat];
+
+/** Initial short-path bearing from `from` towards `to`, degrees clockwise from north in [0, 360). */
+export function initialBearingDeg(from, to) {
+  const lat1 = from.lat * DEG;
+  const lat2 = to.lat * DEG;
+  const deltaLon = (to.lon - from.lon) * DEG;
+  const y = Math.sin(deltaLon) * Math.cos(lat2);
+  const x =
+    Math.cos(lat1) * Math.sin(lat2) - Math.sin(lat1) * Math.cos(lat2) * Math.cos(deltaLon);
+  return normalizeBearing(Math.atan2(y, x) / DEG);
+}
+
+function normalizeBearing(deg) {
+  return ((deg % 360) + 360) % 360;
+}
+
+/**
+ * The short and long path from `home` to `target`, or null when they are
+ * the same place. Each path has `bearingDeg` (leaving home),
+ * `returnBearingDeg` (leaving the target towards home), `distanceKm` and
+ * `line` (a GeoJSON LineString). From home's exact antipode every bearing
+ * leads there, so the bearings and lines are null and only the distance
+ * stands.
+ */
+export function pathsBetween(home, target) {
+  const angle = geoDistance(toLonLat(home), toLonLat(target));
+  if (angle < SAME_POINT_RAD) {
+    return null;
+  }
+  const shortKm = angle * EARTH_RADIUS_KM;
+  const longKm = CIRCUMFERENCE_KM - shortKm;
+  if (Math.PI - angle < SAME_POINT_RAD) {
+    const anyWay = { bearingDeg: null, returnBearingDeg: null, line: null };
+    return { short: { ...anyWay, distanceKm: shortKm }, long: { ...anyWay, distanceKm: longKm } };
+  }
+
+  const bearing = initialBearingDeg(home, target);
+  const returnBearing = initialBearingDeg(target, home);
+  // d3 joins consecutive points by their shorter arc, so the long path goes
+  // through the point opposite the short path's middle: both of its halves
+  // are then shorter than 180°.
+  const [midLon, midLat] = geoInterpolate(toLonLat(home), toLonLat(target))(0.5);
+  const farSide = [normalizeLongitude(midLon + 180), -midLat];
+  return {
+    short: {
+      bearingDeg: bearing,
+      returnBearingDeg: returnBearing,
+      distanceKm: shortKm,
+      line: { type: "LineString", coordinates: [toLonLat(home), toLonLat(target)] },
+    },
+    long: {
+      bearingDeg: normalizeBearing(bearing + 180),
+      returnBearingDeg: normalizeBearing(returnBearing + 180),
+      distanceKm: longKm,
+      line: { type: "LineString", coordinates: [toLonLat(home), farSide, toLonLat(target)] },
+    },
+  };
+}

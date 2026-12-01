@@ -6,7 +6,8 @@
 import * as Astronomy from "astronomy-engine";
 
 export const MS_PER_MINUTE = 60_000;
-const MS_PER_DAY = 24 * 60 * MS_PER_MINUTE;
+export const MS_PER_HOUR = 60 * MS_PER_MINUTE;
+export const MS_PER_DAY = 24 * MS_PER_HOUR;
 
 // YYYYMMDDTHHMM in UTC, the same form timeanddate.com uses for its maps.
 const ISO_PARAM_PATTERN = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})$/;
@@ -46,11 +47,20 @@ export function utcMinuteOfDay(date) {
   return date.getUTCHours() * 60 + date.getUTCMinutes();
 }
 
+/** Midnight UTC at the start of `date`'s UTC day. */
+export function startOfUtcDay(date) {
+  // Floored arithmetically: Date.UTC() would read years 0-99 as 1900-1999.
+  return new Date(Math.floor(date.getTime() / MS_PER_DAY) * MS_PER_DAY);
+}
+
+/** UTC calendar days from `from`'s date to `to`'s: 1 when `to` is on the next UTC date. */
+export function utcDaysBetween(from, to) {
+  return (startOfUtcDay(to) - startOfUtcDay(from)) / MS_PER_DAY;
+}
+
 /** The same UTC day as `date`, at `minuteOfDay` minutes past midnight. */
 export function withUtcMinuteOfDay(date, minuteOfDay) {
-  // Floored arithmetically: Date.UTC() would read years 0-99 as 1900-1999.
-  const midnight = Math.floor(date.getTime() / MS_PER_DAY) * MS_PER_DAY;
-  return new Date(midnight + minuteOfDay * MS_PER_MINUTE);
+  return new Date(startOfUtcDay(date).getTime() + minuteOfDay * MS_PER_MINUTE);
 }
 
 /** Equinoxes and solstices of a year, in calendar order, as { label, shortLabel, date }. */

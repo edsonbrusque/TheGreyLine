@@ -10,6 +10,7 @@ import {
   addMinutes,
   utcMinuteOfDay,
   withUtcMinuteOfDay,
+  utcDaysBetween,
 } from "../src/time/timeParams.js";
 
 describe("?iso= parameter", () => {
@@ -53,5 +54,14 @@ describe("minute arithmetic", () => {
   test("withUtcMinuteOfDay keeps years 0-99", () => {
     const year50 = new Date(Date.parse("0050-06-01T12:00:00Z"));
     expect(withUtcMinuteOfDay(year50, 60).toISOString()).toBe("0050-06-01T01:00:00.000Z");
+  });
+});
+
+describe("UTC dates", () => {
+  test("utcDaysBetween counts calendar dates, not 24-hour spans", () => {
+    const lateEvening = new Date("2026-12-01T23:59:00Z");
+    expect(utcDaysBetween(lateEvening, new Date("2026-12-02T00:01:00Z"))).toBe(1);
+    expect(utcDaysBetween(lateEvening, new Date("2026-12-01T00:00:00Z"))).toBe(0);
+    expect(utcDaysBetween(lateEvening, new Date("2026-11-30T23:59:00Z"))).toBe(-1);
   });
 });

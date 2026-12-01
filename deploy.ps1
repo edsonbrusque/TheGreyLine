@@ -2,7 +2,11 @@
 #
 # deploy.ps1 - Build The Grey Line and publish it to edsonbrusque.com/thegreyline.
 #
-#   Usage:  pwsh ./deploy.ps1 [-SkipTests] [-SkipBuild]
+#   Usage:  pwsh ./deploy.ps1 [-SkipTests] [-SkipBuild] [-Preview]
+#
+# -Preview publishes to /thegreyline/preview instead, leaving the live page
+# alone. The next normal deploy replaces the whole /thegreyline folder, so it
+# also removes the preview.
 #
 # Pipeline: test -> build -> package -> subdir swap on the server ->
 # mirror into the local docroot copy -> verify over HTTPS.
@@ -23,7 +27,8 @@
 [CmdletBinding()]
 param(
     [switch]$SkipTests,
-    [switch]$SkipBuild
+    [switch]$SkipBuild,
+    [switch]$Preview
 )
 
 $ErrorActionPreference = 'Stop'
@@ -31,7 +36,7 @@ Set-StrictMode -Version Latest
 
 # --- Configuration -------------------------------------------------------
 $Domain    = 'edsonbrusque.com'
-$SubPath   = 'thegreyline'
+$SubPath   = if ($Preview) { 'thegreyline/preview' } else { 'thegreyline' }
 $RepoRoot  = $PSScriptRoot
 $DistDir   = Join-Path $RepoRoot 'dist'
 $Tarball   = Join-Path $env:TEMP 'thegreyline.tgz'
@@ -90,7 +95,9 @@ try {
     # docroot (root:root, 755 dirs / 644 files), then swap it into place: the
     # old folder is removed and the staged one renamed in, a sub-second gap.
     # Only bash sees the destructive ops. The ${SUB:?} guard makes a blank
-    # subpath abort rather than rm -rf the whole docroot.
+    # subpath abort rather than rm -rf the whole docroot. The staging dir is
+    # a hidden sibling of the target (.thegreyline_stage, or
+    # thegreyline/.preview_stage), so the rename stays within one folder.
     $remote = @(
         'set -e',
         "DOCROOT='$Docroot'",
@@ -98,7 +105,8 @@ try {
         "TGZ='$RemoteTgz'",
         ': "${SUB:?subpath is empty}"',
         'TARGET="$DOCROOT/$SUB"',
-        'STAGE="$DOCROOT/.${SUB}_stage"',
+        'STAGE="$(dirname "$TARGET")/.$(basename "$TARGET")_stage"',
+        'mkdir -p "$(dirname "$TARGET")"',
         'rm -rf "$STAGE"',
         'mkdir -p "$STAGE"',
         'tar -xzf "$TGZ" -C "$STAGE"',

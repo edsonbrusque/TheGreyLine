@@ -17,16 +17,28 @@ const ASTRONOMICAL_TWILIGHT_END_DEG = -18;
 
 /**
  * Bands from brightest to darkest. `above` is the altitude a point must be at
- * or above to be in that band (night has no lower limit).
+ * or above to be in that band (night has no lower limit); `edgeLabel` names
+ * the Sun's morning and evening crossings of that lower edge.
  */
 export const BANDS = [
-  { key: "day", name: "Day", above: SUNSET_ALTITUDE_DEG },
-  { key: "civil", name: "Civil twilight", above: CIVIL_TWILIGHT_END_DEG },
-  { key: "nautical", name: "Nautical twilight", above: NAUTICAL_TWILIGHT_END_DEG },
+  { key: "day", name: "Day", above: SUNSET_ALTITUDE_DEG, edgeLabel: "Sunrise / sunset" },
+  {
+    key: "civil",
+    name: "Civil twilight",
+    above: CIVIL_TWILIGHT_END_DEG,
+    edgeLabel: "Civil dawn / dusk",
+  },
+  {
+    key: "nautical",
+    name: "Nautical twilight",
+    above: NAUTICAL_TWILIGHT_END_DEG,
+    edgeLabel: "Nautical dawn / dusk",
+  },
   {
     key: "astronomical",
     name: "Astronomical twilight",
     above: ASTRONOMICAL_TWILIGHT_END_DEG,
+    edgeLabel: "Astronomical dawn / dusk",
   },
   { key: "night", name: "Night", above: -Infinity },
 ];

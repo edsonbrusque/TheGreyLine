@@ -1,8 +1,12 @@
 /**
- * Display formatting for times. The app shows UTC first, local time second.
+ * Display formatting for times, angles and distances. The app shows UTC
+ * first, local time second.
  */
 
+const KM_PER_MILE = 1.609344;
+
 const pad2 = (n) => String(n).padStart(2, "0");
+const WHOLE_NUMBER = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
 
 const UTC_DAY_FORMAT = new Intl.DateTimeFormat("en-GB", {
   timeZone: "UTC",
@@ -26,7 +30,8 @@ const UTC_DAY_MONTH_FORMAT = new Intl.DateTimeFormat("en-GB", {
 
 /** "22:14" in UTC. */
 export function formatUtcTime(date) {
-  return date.toISOString().slice(11, 16);
+  // Not sliced from toISOString(): years outside 0-9999 lengthen its date part.
+  return `${pad2(date.getUTCHours())}:${pad2(date.getUTCMinutes())}`;
 }
 
 /** "Mon, 30 Nov 2026". */
@@ -62,4 +67,22 @@ export function formatDegrees(value) {
   const rounded = value.toFixed(1);
   // A small negative rounds to "-0.0"; zero carries no sign.
   return `${rounded === "-0.0" ? "0.0" : rounded.replace("-", "−")}°`;
+}
+
+/** A bearing to the whole degree, "243°"; null (from home's antipode, every way) reads "any". */
+export function formatBearing(deg) {
+  if (deg === null) {
+    return "any";
+  }
+  return `${Math.round(deg) % 360}°`;
+}
+
+/** "16,215 km". */
+export function formatKm(km) {
+  return `${WHOLE_NUMBER.format(km)} km`;
+}
+
+/** A distance given in km, in miles: "10,075 mi". */
+export function formatMiles(km) {
+  return `${WHOLE_NUMBER.format(km / KM_PER_MILE)} mi`;
 }

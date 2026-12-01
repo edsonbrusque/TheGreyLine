@@ -2,11 +2,11 @@
 
 A day, night and greyline world map for radio amateurs.
 
-The Grey Line shows where it is day, twilight and night anywhere on Earth, now or at any moment you choose, along with the points where the Sun and the Moon are overhead and your own station. It is built for the radio amateur's interest in the terminator: low-band signals travel well along the greyline, and it matters when your station and a distant one sit in it together.
+The Grey Line shows where it is day, twilight and night anywhere on Earth, now or at any moment you choose, along with the points where the Sun and the Moon are overhead and your own station. From your station it draws the short and long path to any place, with bearings and distances, on the world map or on a map centred on you. It is built for the radio amateur's interest in the terminator: low-band signals travel well along the greyline, and it matters when your station and a distant one sit in it together.
 
 It runs entirely in the browser, with no account, API key or map tiles. The map, the shading and the astronomy are computed on the page.
 
-![The Grey Line: world map with civil, nautical and astronomical twilight bands, the Sun and Moon overhead points, and the time, home and Sun/Moon panels](docs/screenshot.png)
+![The Grey Line: world map with civil, nautical and astronomical twilight bands, the Sun and Moon overhead points, and the short and long paths from a home station to Sydney, beside the time and home panels with home's sun times](docs/screenshot.png)
 
 **Live (in development):** <https://edsonbrusque.com/thegreyline/>
 
@@ -22,8 +22,10 @@ pwsh ./deploy.ps1    # test, build, publish and verify; needs deploy.local.ps1 (
 ## Usage
 
 - **Time.** The map follows the clock until you change the time: type a UTC date or time, drag the slider, use the jump buttons (10 minutes to 4 weeks) or jump to an equinox or solstice. A chosen time goes into the address (`?iso=20261130T2214`, UTC), so the view can be shared. **Now** goes back to following the clock.
-- **Home.** Type a Maidenhead locator (`FN31pr`) or a latitude and longitude (`41.71, -72.73`), or use **Pick on map**. Home is saved in this browser only.
-- **The map.** Point at any place to read its position, locator, Sun altitude and light. The shading starts at official sunset (Sun 0.833° below the horizon), then civil twilight to −6°, nautical to −12°, astronomical to −18°, then night.
+- **Home.** Type a Maidenhead locator (`FN31pr`) or a latitude and longitude (`41.71, -72.73`), or use **Pick on map**. Home is saved in this browser only. The Home panel lists its sunrise, sunset and dawn and dusk times in UTC; a time on the next or previous UTC date is marked +1d or −1d.
+- **The map.** Point at any place to read its position, locator, Sun altitude and light, and, with home set, its bearing and distance from home. The shading starts at official sunset (Sun 0.833° below the horizon), then civil twilight to −6°, nautical to −12°, astronomical to −18°, then night.
+- **Views.** **World** shows the whole Earth. **Azimuthal** is centred on home: every path from home is a straight line, rings mark every 5,000 km and the edge shows the bearings, with home's antipode all around the rim.
+- **Paths.** With home set, click a place to draw the short path (solid) and long path (dashed). The Path panel gives both bearings, the bearings back to you and the distances, and the place's sunrise and sunset. **Clear** or Esc removes it.
 
 ## More
 

@@ -20,19 +20,31 @@
     </header>
 
     <main class="layout">
-      <section class="map-card" aria-label="World map">
+      <section class="map-card" aria-label="Map">
         <div class="map-head">
           <div class="time-readout">
             <span id="timeUtc" class="time-utc"></span>
             <span id="liveBadge" class="live-badge"></span>
           </div>
           <span id="timeLocal" class="time-local"></span>
+          <div class="view-switch" role="group" aria-label="Map view">
+            <button id="worldViewButton" type="button" class="btn btn-small">World</button>
+            <button id="azimuthalViewButton" type="button" class="btn btn-small">Azimuthal</button>
+          </div>
         </div>
         <div class="map-frame">
           <canvas
-            id="map"
+            id="worldMap"
+            class="map-canvas"
             role="img"
-            aria-label="World map showing day, twilight bands and night, with the Sun, the Moon and home"
+            aria-label="World map showing day, twilight bands and night, with the Sun, the Moon, home and the paths to the target"
+          ></canvas>
+          <canvas
+            id="azimuthalMap"
+            class="map-canvas"
+            role="img"
+            aria-label="Azimuthal map centred on home, showing day, twilight bands and night, bearings and distances from home, and the paths to the target"
+            hidden
           ></canvas>
         </div>
         <p id="pointerReadout" class="pointer-readout"></p>
@@ -86,6 +98,29 @@
           </div>
           <p id="homeMessage" class="field-message" aria-live="polite"></p>
           <dl id="homeDetails" class="details"></dl>
+          <table id="homeSunTable" class="data-table" hidden>
+            <caption id="homeSunCaption"></caption>
+            <tbody id="homeSunRows"></tbody>
+          </table>
+        </section>
+
+        <section class="panel" aria-labelledby="pathHeading">
+          <div class="panel-head">
+            <h2 id="pathHeading">Path</h2>
+            <button id="clearTargetButton" type="button" class="btn btn-small">Clear</button>
+          </div>
+          <p id="pathHint" class="field-message"></p>
+          <table id="pathTable" class="data-table" hidden>
+            <thead>
+              <tr>
+                <td></td>
+                <th scope="col">Short</th>
+                <th scope="col">Long</th>
+              </tr>
+            </thead>
+            <tbody id="pathRows"></tbody>
+          </table>
+          <dl id="pathDetails" class="details"></dl>
         </section>
 
         <section class="panel" aria-labelledby="skyHeading">

@@ -25,6 +25,17 @@
   box-sizing: border-box;
 }
 
+/* Room for the scrollbar is kept even when there is none, so a panel
+   growing past the window bottom does not narrow (and redraw) the map. */
+html {
+  scrollbar-gutter: stable;
+}
+
+/* Elements styled with a display value would otherwise ignore `hidden`. */
+[hidden] {
+  display: none !important;
+}
+
 body {
   margin: 0;
   background: var(--bg);
@@ -160,8 +171,7 @@ body {
 
 .map-head {
   display: flex;
-  justify-content: space-between;
-  align-items: baseline;
+  align-items: center;
   flex-wrap: wrap;
   gap: 4px 12px;
   margin-bottom: 8px;
@@ -228,22 +238,40 @@ body {
   }
 }
 
+.view-switch {
+  display: flex;
+  gap: 4px;
+  margin-left: auto;
+}
+
 .map-frame {
   overflow: hidden;
   border-radius: 6px;
-  background: var(--map-ocean);
 }
 
-/* The world map is 360° by 180°; worldMap.js sizes its pixels to this box. */
-#map {
+/* mapView.js sizes each canvas's pixels to the box CSS gives it. */
+.map-canvas {
   display: block;
-  width: 100%;
-  aspect-ratio: 2 / 1;
   touch-action: manipulation;
 }
 
-#map.is-picking {
+.map-canvas.is-picking {
   cursor: crosshair;
+}
+
+/* The world map is 360° by 180°. */
+#worldMap {
+  width: 100%;
+  aspect-ratio: 2 / 1;
+  background: var(--map-ocean);
+}
+
+/* The azimuthal map is a disc: as wide as the card, but short enough for
+   the disc and the pointer line under it to fit the window together. */
+#azimuthalMap {
+  width: min(100%, max(300px, 100svh - 150px));
+  aspect-ratio: 1;
+  margin: 0 auto;
 }
 
 .pointer-readout {
@@ -421,4 +449,54 @@ input:focus-visible,
   margin: 0;
   font-family: var(--mono);
   text-align: right;
+}
+
+/* Small tables in the panels: a row label, then right-aligned values. */
+.data-table {
+  width: 100%;
+  margin: 12px 0 0;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+
+.data-table caption {
+  padding-bottom: 4px;
+  color: var(--muted);
+  font-size: 0.8rem;
+  text-align: left;
+}
+
+.data-table th,
+.data-table td {
+  padding: 3px 0 3px 12px;
+  text-align: right;
+  vertical-align: top;
+}
+
+.data-table th {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.data-table tbody th {
+  padding-left: 0;
+  text-align: left;
+}
+
+.data-table td {
+  font-family: var(--mono);
+  white-space: nowrap;
+}
+
+.cell-line {
+  display: block;
+}
+
+/* "+1d" after a time on the next UTC date (title: the full date). */
+.day-offset {
+  margin-left: 2px;
+  color: var(--accent);
+  font-size: 0.72em;
+  vertical-align: super;
+  cursor: help;
 }

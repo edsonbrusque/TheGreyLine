@@ -11,3 +11,6 @@ All notable changes to The Grey Line are recorded here. The format follows [Keep
 - Added a home station, set from a Maidenhead locator, a latitude and longitude, or a click on the map, and saved in the browser. The panel shows its locator, position, Sun altitude and light.
 - Added a pointer readout with the position, locator, Sun altitude and light under the pointer, plus a Sun and Moon panel with both overhead points and the Moon's phase.
 - Added the MIT license, with the bundled libraries' licenses linked from the page footer.
+- Added an azimuthal map centred on home, beside the world map behind a World / Azimuthal switch: every path from home is a straight line, with distance rings every 5,000 km and bearings around the edge. The chosen view is remembered in the browser.
+- Added short and long great-circle paths from home to any place clicked on either map, drawn on both maps, with a Path panel giving each path's bearing, return bearing and distance in kilometres and miles, and the place's locator, Sun altitude, sunrise and sunset. The pointer readout now also gives the bearing and distance from home.
+- Added sunrise, sunset and civil, nautical and astronomical dawn and dusk times for home, in UTC, at the same Sun altitudes as the map's bands. A time on another UTC date than the one shown is marked +1d or −1d.
