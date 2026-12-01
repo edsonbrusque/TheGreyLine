@@ -34,6 +34,19 @@ function normalizeBearing(deg) {
 }
 
 /**
+ * The latitude of (lat, lon) about `pole` ({ lat, lon }), in degrees: 90°
+ * less the arc between them. About the subsolar point it is the Sun's
+ * altitude, about the geomagnetic pole the geomagnetic latitude.
+ */
+export function latitudeAboutPoleDeg(lat, lon, pole) {
+  const sine =
+    Math.sin(lat * DEG) * Math.sin(pole.lat * DEG) +
+    Math.cos(lat * DEG) * Math.cos(pole.lat * DEG) * Math.cos((lon - pole.lon) * DEG);
+  // Clamped: rounding can carry the sine past ±1.
+  return Math.asin(Math.max(-1, Math.min(1, sine))) / DEG;
+}
+
+/**
  * Points along a path's `line` (from pathsBetween) at most `stepDeg` of arc
  * apart, evenly spaced along each of its segments, both ends included, as
  * { lat, lon }.

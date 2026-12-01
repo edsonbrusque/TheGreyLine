@@ -657,6 +657,10 @@ input:focus-visible,
   font-size: 0.7rem;
   line-height: 14px;
   text-align: center;
+  /* A note in a narrow track is cut, not spilled over the card. */
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 /* Laid over the tracks to take the pointer and hold the grid lines and the
@@ -722,4 +726,10 @@ input:focus-visible,
 .window-notice {
   color: var(--muted);
   font-size: 0.82rem;
+}
+
+/* ---------- space weather (in the Sun and Moon panel) ---------- */
+
+.space-weather-head {
+  margin-top: 16px;
 }

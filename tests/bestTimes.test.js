@@ -14,11 +14,12 @@ import {
   greylineWindows,
   minuteToShow,
   pathDarkness,
+  pathSamples,
 } from "../src/astro/bestTimes.js";
 import { subsolarPoint } from "../src/astro/subpoints.js";
 import { sunTimes } from "../src/astro/sunTimes.js";
 import { BANDS, SUNSET_ALTITUDE_DEG, sunAltitudeDeg } from "../src/astro/twilight.js";
-import { pathsBetween, samplePathLine } from "../src/geo/greatCircle.js";
+import { pathsBetween } from "../src/geo/greatCircle.js";
 import { floorToMinute, MS_PER_HOUR, MS_PER_MINUTE } from "../src/time/timeParams.js";
 
 const W1AW = { lat: 41.7148, lon: -72.7272 };
@@ -166,7 +167,7 @@ describe("path darkness", () => {
   const SLOT_START = new Date("2026-11-30T22:09:00Z"); // a slot centred on 22:14
   const oneSlot = (home, target) =>
     pathDarkness(
-      pathsBetween(home, target),
+      pathSamples(pathsBetween(home, target)),
       SLOT_START,
       new Date(SLOT_START.getTime() + SLOT_MINUTES * MS_PER_MINUTE),
     );
@@ -181,7 +182,7 @@ describe("path darkness", () => {
   });
 
   test("covers the span in slots", () => {
-    const slots = pathDarkness(pathsBetween(W1AW, TOKYO), START, END);
+    const slots = pathDarkness(pathSamples(pathsBetween(W1AW, TOKYO)), START, END);
     expect(slots).toHaveLength((SPAN_HOURS * 60) / SLOT_MINUTES);
     expect(slots.at(0).start).toEqual(START);
     expect(slots.at(-1).end).toEqual(END);
@@ -189,14 +190,15 @@ describe("path darkness", () => {
   });
 
   test("is not given from home's antipode, where every way is a path", () => {
-    expect(pathDarkness(pathsBetween(W1AW, W1AW_ANTIPODE), START, END)).toBeNull();
+    expect(pathSamples(pathsBetween(W1AW, W1AW_ANTIPODE))).toBeNull();
+    expect(bestTimes(W1AW, W1AW_ANTIPODE, START)).toMatchObject({ darkness: null, reach: null });
   });
 
   // The shares come from dot products; the altitudes they stand for agree.
   test("matches the Sun's altitude along the path", () => {
     const [slot] = oneSlot(W1AW, TOKYO);
     const subsolar = subsolarPoint(new Date(SLOT_START.getTime() + (SLOT_MINUTES / 2) * MS_PER_MINUTE));
-    const points = samplePathLine(pathsBetween(W1AW, TOKYO).short.line, 1);
+    const points = pathSamples(pathsBetween(W1AW, TOKYO)).short;
     const dark = points.filter(
       ({ lat, lon }) => sunAltitudeDeg(lat, lon, subsolar) < SUNSET_ALTITUDE_DEG,
     );

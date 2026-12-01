@@ -1,8 +1,8 @@
 /**
  * Best times to work a target, over the 48 h from the start of the shown UTC
  * day: the day, twilight and night at home and at the target, the windows
- * when both are in the greyline, and how much of the short and long path
- * lies dark.
+ * when both are in the greyline, how much of the short and long path lies
+ * dark, and how near each passes to a geomagnetic pole.
  */
 
 import {
@@ -15,6 +15,7 @@ import {
 import { subsolarPoint } from "./subpoints.js";
 import { sunCrossings } from "./sunTimes.js";
 import { DEG } from "../geo/coords.js";
+import { highestGeomagneticLatitude } from "../geo/geomagnetic.js";
 import { pathsBetween, samplePathLine } from "../geo/greatCircle.js";
 import {
   floorToMinute,
@@ -48,11 +49,13 @@ const cache = new Map();
 /**
  * Everything for home and the target ({ lat, lon }) over the SPAN_HOURS from
  * the start of `time`'s UTC day, or null when they are the same place:
- * { start, end, homeBands, targetBands, windows, darkness }. The bands (from
- * bandIntervals) and the windows (as greylineWindowFrom gives them) reach a
- * day past either end of the span, so a window over its edge is whole; the
- * darkness (from pathDarkness) covers the span. Results are cached and
- * shared, so callers must not change them.
+ * { start, end, homeBands, targetBands, windows, darkness, reach }. The
+ * bands (from bandIntervals) and the windows (as greylineWindowFrom gives
+ * them) reach a day past either end of the span, so a window over its edge
+ * is whole; the darkness (from pathDarkness) covers the span; the reach is
+ * { short, long }, how near each path comes to a geomagnetic pole (from
+ * highestGeomagneticLatitude). Darkness and reach are null from home's
+ * antipode. Results are cached and shared, so callers must not change them.
  */
 export function bestTimes(home, target, time) {
   const start = startOfUtcDay(time);
@@ -76,13 +79,18 @@ function computeBestTimes(home, target, start) {
   const to = new Date(end.getTime() + PAD_MS);
   const homeBands = bandIntervals(home, from, to);
   const targetBands = bandIntervals(target, from, to);
+  const samples = pathSamples(paths);
   return {
     start,
     end,
     homeBands,
     targetBands,
     windows: describeWindows(home, target, homeBands, targetBands),
-    darkness: pathDarkness(paths, start, end),
+    darkness: samples && pathDarkness(samples, start, end),
+    reach: samples && {
+      short: highestGeomagneticLatitude(samples.short),
+      long: highestGeomagneticLatitude(samples.long),
+    },
   };
 }
 
@@ -98,12 +106,18 @@ function computeBestTimes(home, target, start) {
 export function greylineWindowFrom(home, target, time, direction) {
   const at = (offsetMs) => new Date(time.getTime() + offsetMs);
   const searchMs = SEARCH_DAYS * MS_PER_DAY;
+  // Both ends are searched PAD_MS wide, so a window over either is whole.
   if (direction > 0) {
-    const windows = findWindows(home, target, at(-PAD_MS), at(searchMs));
-    return windows.find((entry) => entry.start > time && entry.showAt > time) ?? null;
+    const limit = at(searchMs);
+    const windows = findWindows(home, target, at(-PAD_MS), at(searchMs + PAD_MS));
+    return (
+      windows.find((entry) => entry.start > time && entry.showAt > time && entry.start < limit) ??
+      null
+    );
   }
-  const windows = findWindows(home, target, at(-searchMs), at(PAD_MS));
-  return windows.findLast((entry) => entry.end <= time) ?? null;
+  const limit = at(-searchMs);
+  const windows = findWindows(home, target, at(-searchMs - PAD_MS), at(PAD_MS));
+  return windows.findLast((entry) => entry.end <= time && entry.end > limit) ?? null;
 }
 
 function findWindows(home, target, from, to) {
@@ -191,17 +205,28 @@ function twilightAt(place, date) {
 }
 
 /**
- * The share of the short and long path (from pathsBetween) where the Sun is
- * below the day edge, in slots of SLOT_MINUTES from `start` to `end`, as
- * { start, end, short, long } with the shares from 0 to 1; null from home's
- * antipode, where every way is a path.
+ * The short and long path (from pathsBetween) as points every
+ * PATH_SAMPLE_DEG of arc: { short, long }, each a list of { lat, lon }; null
+ * from home's antipode, where every way is a path.
  */
-export function pathDarkness(paths, start, end) {
+export function pathSamples(paths) {
   if (!paths.short.line) {
     return null;
   }
-  const short = samplePathLine(paths.short.line, PATH_SAMPLE_DEG).map(unitVector);
-  const long = samplePathLine(paths.long.line, PATH_SAMPLE_DEG).map(unitVector);
+  return {
+    short: samplePathLine(paths.short.line, PATH_SAMPLE_DEG),
+    long: samplePathLine(paths.long.line, PATH_SAMPLE_DEG),
+  };
+}
+
+/**
+ * The share of each sampled path (from pathSamples) where the Sun is below
+ * the day edge, in slots of SLOT_MINUTES from `start` to `end`, as
+ * { start, end, short, long } with the shares from 0 to 1.
+ */
+export function pathDarkness(samples, start, end) {
+  const short = samples.short.map(unitVector);
+  const long = samples.long.map(unitVector);
   const slotMs = SLOT_MINUTES * MS_PER_MINUTE;
   const slots = [];
   for (let slotStart = start.getTime(); slotStart < end.getTime(); slotStart += slotMs) {

@@ -8,7 +8,7 @@
  * definitions (civil to -6°, nautical to -12°, astronomical to -18°).
  */
 
-import { DEG } from "../geo/coords.js";
+import { latitudeAboutPoleDeg } from "../geo/greatCircle.js";
 
 export const SUNSET_ALTITUDE_DEG = -0.833;
 const CIVIL_TWILIGHT_END_DEG = -6;
@@ -52,12 +52,7 @@ export const GREYLINE_BAND_KEY = "civil";
 
 /** Sun altitude in degrees at (lat, lon), given the subsolar point. */
 export function sunAltitudeDeg(lat, lon, subsolar) {
-  const sinAltitude =
-    Math.sin(lat * DEG) * Math.sin(subsolar.lat * DEG) +
-    Math.cos(lat * DEG) *
-      Math.cos(subsolar.lat * DEG) *
-      Math.cos((lon - subsolar.lon) * DEG);
-  return Math.asin(Math.max(-1, Math.min(1, sinAltitude))) / DEG;
+  return latitudeAboutPoleDeg(lat, lon, subsolar);
 }
 
 /** The band (an entry of BANDS) for a Sun altitude in degrees. */

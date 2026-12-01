@@ -79,6 +79,11 @@ export function formatUtcShort(date) {
   return `${formatUtcDayMonth(date)} ${formatUtcTime(date)} UTC`;
 }
 
+/** A Kp slot's value as NOAA writes it, then how it was found unless measured: "4.67, predicted". */
+export function formatKp({ kp, kind }) {
+  return kind === "observed" ? kp.toFixed(2) : `${kp.toFixed(2)}, ${kind}`;
+}
+
 /** An angle to one decimal with a true minus sign: "−3.2°". */
 export function formatDegrees(value) {
   const rounded = value.toFixed(1);

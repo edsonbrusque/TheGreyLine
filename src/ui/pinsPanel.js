@@ -20,12 +20,24 @@ const EXPORT_FILE_NAME = "thegreyline-pins.json";
  * `elements` holds the panel's DOM nodes: form, input, message, emptyHint,
  * list, exportButton, importButton and importInput (a hidden file input).
  * Callbacks: getHamqthKey() (the visitor's HamQTH API key, or null),
- * onAddPin(pin, select) (select: make it the target), onSelectPin(call),
+ * getPins() (the pins now, which the list shows only from the next frame),
+ * getTarget() (what the target is now: the selected pin's callsign, a
+ * picked place, or null), onAddPin(pin, select) (select: make it the
+ * target), onKeyRefused() (HamQTH refused the key), onSelectPin(call),
  * onRemovePin(call), onImportPins(pins).
  */
 export function createPinsPanel(
   elements,
-  { getHamqthKey, onAddPin, onSelectPin, onRemovePin, onImportPins },
+  {
+    getHamqthKey,
+    getPins,
+    getTarget,
+    onAddPin,
+    onKeyRefused,
+    onSelectPin,
+    onRemovePin,
+    onImportPins,
+  },
 ) {
   const { form, input, message, emptyHint, list, exportButton, importButton, importInput } =
     elements;
@@ -38,10 +50,14 @@ export function createPinsPanel(
   const pendingTexts = new Set(); // typed texts still being resolved
   // Submissions are numbered in order. A HamQTH lookup can finish after a
   // later submission's pin was added; it must not replace that pin, nor take
-  // the selection from a newer one.
+  // the selection from a newer one, nor from a target the visitor chose
+  // while it ran.
   let submissions = 0;
   let newestAdded = 0; // the number of the newest submission whose pin was added
   const addedBy = new Map(); // callsign -> the number of the submission that added its pin
+  // The pin this panel last made the target, and how many submissions had
+  // been made by then.
+  let selectedByPanel = { call: null, submissions: 0 };
 
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -54,7 +70,7 @@ export function createPinsPanel(
     pendingTexts.add(submitted);
     submissions += 1;
     try {
-      await addTypedPin(submitted, submissions);
+      await addTypedPin(submitted, submissions, getTarget());
     } finally {
       pendingTexts.delete(submitted);
     }
@@ -69,7 +85,8 @@ export function createPinsPanel(
   importButton.addEventListener("click", () => importInput.click());
   importInput.addEventListener("change", importPins);
 
-  async function addTypedPin(submitted, number) {
+  // `targetAtSubmit` is getTarget()'s answer when the text was submitted.
+  async function addTypedPin(submitted, number, targetAtSubmit) {
     let lookupCall = null; // the callsign asked of HamQTH: W1AW for W1AW/P
     const result = await resolvePinInput(submitted, {
       hamqthKey: getHamqthKey(),
@@ -91,15 +108,32 @@ export function createPinsPanel(
       return;
     }
     addedBy.set(result.pin.call, number);
-    const select = number > newestAdded;
+    const select = number > newestAdded && targetUntouched(number, targetAtSubmit);
     newestAdded = Math.max(newestAdded, number);
     const { lookupError } = result;
-    const pin = pinToAdd(shownPins, result.pin);
+    const pin = pinToAdd(getPins(), result.pin);
     const kept = pin === result.pin ? "" : `${pin.call} keeps its position.`;
     // A refused key needs the visitor to act; the other failures don't.
     const text = `${lookupMessage(lookupError, lookupCall)} ${kept}`;
     showMessage(text.trim(), lookupError === "badKey");
+    if (lookupError === "badKey") {
+      onKeyRefused();
+    }
     onAddPin(pin, select);
+    if (select) {
+      selectedByPanel = { call: pin.call, submissions };
+    }
+  }
+
+  // Whether the visitor has left the target alone since submission `number`
+  // was made, when it was `targetAtSubmit`. A pin this panel made the target
+  // after that submission is not the visitor's choice.
+  function targetUntouched(number, targetAtSubmit) {
+    const target = getTarget();
+    return (
+      target === targetAtSubmit ||
+      (selectedByPanel.submissions >= number && target === selectedByPanel.call)
+    );
   }
 
   // A data: URL needs no cleanup afterwards, and a pins file is small.

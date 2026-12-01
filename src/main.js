@@ -1,7 +1,8 @@
 /**
  * App orchestration: owns the state (time, live mode, home, target, pins,
- * HamQTH key, view, picking), wires the maps and the panels, and keeps the
- * URL in step with the time shown.
+ * HamQTH key, view, picking, space weather), wires the maps and the panels,
+ * reads NOAA's data while it is seen, and keeps the URL in step with the
+ * time shown.
  */
 
 import "./app.css";
@@ -10,8 +11,9 @@ import { subsolarPoint, sublunarPoint, moonPhase } from "./astro/subpoints.js";
 import { sunTimes } from "./astro/sunTimes.js";
 import { bestTimes } from "./astro/bestTimes.js";
 import { pathsBetween } from "./geo/greatCircle.js";
+import { fetchConditions, REFRESH_MINUTES } from "./conditions/swpc.js";
 import { mergePins, nextSelectedCall } from "./pins/pins.js";
-import { floorToMinute, formatIsoParam, parseIsoParam } from "./time/timeParams.js";
+import { floorToMinute, formatIsoParam, MS_PER_MINUTE, parseIsoParam } from "./time/timeParams.js";
 import { loadTimeZones, timeZoneAt } from "./time/timeZone.js";
 import { createMapView } from "./map/mapView.js";
 import { AZIMUTHAL_VIEW, WORLD_VIEW } from "./map/views.js";
@@ -23,6 +25,7 @@ import { createHamqthSettings } from "./ui/hamqthSettings.js";
 import { createPathPanel } from "./ui/pathPanel.js";
 import { createBestTimesPanel } from "./ui/bestTimesPanel.js";
 import { createLegend, describePointer, showSky } from "./ui/readouts.js";
+import { createSpaceWeatherPanel } from "./ui/spaceWeatherPanel.js";
 import { formatTimeInZone, formatUtcDay, formatUtcTime } from "./ui/format.js";
 import {
   loadHamqthKey,
@@ -35,9 +38,11 @@ import {
   saveView,
 } from "./storage.js";
 
-// How often the live view checks the clock. It redraws only when the minute
-// changes; 10 s keeps it within a few seconds of the change.
-const LIVE_CHECK_MS = 10_000;
+// How often the clock is checked. The live view redraws only when the
+// minute changes, 10 s keeping it within a few seconds of the change; NOAA's
+// data is read again once it is REFRESH_MINUTES old.
+const CLOCK_CHECK_MS = 10_000;
+const CONDITIONS_REFRESH_MS = REFRESH_MINUTES * MS_PER_MINUTE;
 // The URL is updated once the time stops changing, not on every slider
 // step: browsers throttle (or reject) rapid history.replaceState calls.
 const URL_SYNC_DELAY_MS = 300;
@@ -61,7 +66,9 @@ const state = {
   pointer: null, // map position under the pointer, if any
   worldError: false, // the coastlines failed to load
   scene: null, // what render() derived from the time: subsolar, sublunar, phase
+  conditions: null, // NOAA's space weather from fetchConditions(), once read
 };
+let readingConditions = false;
 
 const mapCallbacks = {
   onPointer: (position) => {
@@ -138,6 +145,14 @@ const pinsPanel = createPinsPanel(
   },
   {
     getHamqthKey: () => state.hamqthKey,
+    getPins: () => state.pins,
+    getTarget: () => state.selectedCall ?? state.target,
+    onKeyRefused: () => {
+      // Not sent again this visit unless a new key is saved; the saved one
+      // stays until removed or replaced, so a reload tries it once more.
+      state.hamqthKey = null;
+      hamqthSettings.showKeyRefused();
+    },
     onAddPin: (pin, select) => {
       setPins(mergePins(state.pins, [pin]));
       if (select) {
@@ -156,7 +171,7 @@ const pinsPanel = createPinsPanel(
   },
 );
 
-createHamqthSettings(
+const hamqthSettings = createHamqthSettings(
   {
     form: $("#hamqthForm"),
     input: $("#hamqthKeyInput"),
@@ -194,6 +209,7 @@ const bestTimesPanel = createBestTimesPanel(
     greylineTrack: $("#greylineTrack"),
     shortPathTrack: $("#shortPathTrack"),
     longPathTrack: $("#longPathTrack"),
+    kpTrack: $("#kpTrack"),
     overlay: $("#timelineOverlay"),
     grid: $("#timelineGrid"),
     marker: $("#timelineMarker"),
@@ -205,6 +221,12 @@ const bestTimesPanel = createBestTimesPanel(
   },
   { onSetTime: (date) => setTime(date, false) },
 );
+
+const spaceWeatherPanel = createSpaceWeatherPanel({
+  time: $("#spaceWeatherTime"),
+  details: $("#spaceWeatherDetails"),
+  effects: $("#spaceWeatherEffects"),
+});
 
 for (const [view, { button }] of Object.entries(maps)) {
   button.addEventListener("click", () => setView(view));
@@ -226,10 +248,10 @@ loadWorld()
     showPointer();
   });
 
-setInterval(refreshLiveTime, LIVE_CHECK_MS);
+setInterval(checkClock, CLOCK_CHECK_MS);
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible") {
-    refreshLiveTime();
+    checkClock();
   }
 });
 document.addEventListener("keydown", (event) => {
@@ -244,6 +266,7 @@ document.addEventListener("keydown", (event) => {
 });
 
 render();
+refreshConditions();
 
 /* ---------- state changes ---------- */
 
@@ -252,6 +275,14 @@ function setTime(date, live) {
   state.live = live;
   scheduleUrlSync();
   scheduleRender();
+}
+
+// The space weather shows the present, so its Kp moves on with the clock
+// even while the page shows another time and nothing redraws it.
+function checkClock() {
+  refreshLiveTime();
+  refreshConditions();
+  spaceWeatherPanel.show(state.conditions, new Date());
 }
 
 function refreshLiveTime() {
@@ -263,6 +294,23 @@ function refreshLiveTime() {
     state.time = now;
     scheduleRender();
   }
+}
+
+// Reads NOAA's data while the page is seen, once it is CONDITIONS_REFRESH_MS
+// old (a reading that failed included), or when the clock was set back
+// past the last reading. fetchConditions never rejects.
+function refreshConditions() {
+  const age = state.conditions ? Date.now() - state.conditions.readAt : Infinity;
+  const fresh = age >= 0 && age < CONDITIONS_REFRESH_MS;
+  if (readingConditions || document.visibilityState !== "visible" || fresh) {
+    return;
+  }
+  readingConditions = true;
+  fetchConditions(state.conditions).then((conditions) => {
+    readingConditions = false;
+    state.conditions = conditions;
+    scheduleRender();
+  });
 }
 
 function setHome(home) {
@@ -417,8 +465,10 @@ function render() {
     pin,
     time: state.time,
     bestTimes: state.home && target && bestTimes(state.home, target, state.time),
+    conditions: state.conditions,
   });
   showSky($("#skyDetails"), scene);
+  spaceWeatherPanel.show(state.conditions, new Date());
   showTimeHeader();
   showPointer();
 }
