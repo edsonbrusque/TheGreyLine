@@ -26,15 +26,17 @@ export default defineConfig({
     // gzips JavaScript but not application/json. The limit sits just above
     // that chunk; app code warns only past 800 kB.
     chunkSizeWarningLimit: 800,
-    // The bundled libraries' MIT/ISC licenses require their notices to travel
-    // with copies; minification drops them, so emit them as one file (linked
-    // from the page footer). Plain .txt so any server shows it inline.
+    // The bundled libraries' MIT and ISC licenses require their notices to
+    // travel with copies; minification drops them, so emit them as one file
+    // (linked from the page footer). Plain .txt so any server shows it inline.
     license: { fileName: "third-party-licenses.txt" },
     rolldownOptions: {
       output: {
         // astronomy-engine ships no LICENSE file, so the file above lists it
         // without its notice; its MIT text lives in a @preserve comment that
-        // minification would otherwise strip. Keep legal comments in the JS.
+        // minification would otherwise strip. cty.dat, no npm package, is not
+        // in that file at all; its notice is a /*! comment in
+        // src/data/countryFileData.js. Keep legal comments in the JS.
         comments: { legal: true },
       },
     },

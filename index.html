@@ -6,7 +6,7 @@
     <title>The Grey Line - day, night and greyline map for radio amateurs</title>
     <meta
       name="description"
-      content="Live world map of day, twilight and night with the greyline, Sun and Moon positions and your home station, for radio amateurs."
+      content="Live world map of day, twilight and night with the greyline, Sun and Moon positions, your home station and the stations you pin by callsign, for radio amateurs."
     />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   </head>
@@ -81,7 +81,7 @@
           <div class="panel-head">
             <h2 id="homeHeading">Home</h2>
           </div>
-          <form id="homeForm" class="home-form">
+          <form id="homeForm" class="entry-form">
             <input
               id="homeInput"
               type="text"
@@ -102,6 +102,40 @@
             <caption id="homeSunCaption"></caption>
             <tbody id="homeSunRows"></tbody>
           </table>
+        </section>
+
+        <section class="panel" aria-labelledby="pinsHeading">
+          <div class="panel-head">
+            <h2 id="pinsHeading">Pins</h2>
+            <div class="panel-actions">
+              <button id="exportPinsButton" type="button" class="btn btn-small">Export</button>
+              <button id="importPinsButton" type="button" class="btn btn-small">Import</button>
+              <input
+                id="importPinsInput"
+                type="file"
+                accept=".json,application/json"
+                aria-label="Pins file to import"
+                hidden
+              />
+            </div>
+          </div>
+          <form id="pinForm" class="entry-form">
+            <input
+              id="pinInput"
+              type="text"
+              placeholder="Callsign [locator or lat, lon]"
+              aria-label="Callsign, optionally followed by a locator, or latitude and longitude"
+              autocomplete="off"
+              autocapitalize="characters"
+              spellcheck="false"
+            />
+            <button type="submit" class="btn">Add</button>
+          </form>
+          <p id="pinMessage" class="field-message" aria-live="polite"></p>
+          <p id="pinEmptyHint" class="field-message">
+            No pins yet. A callsign alone is placed at its country's centre.
+          </p>
+          <ul id="pinList" class="pin-list"></ul>
         </section>
 
         <section class="panel" aria-labelledby="pathHeading">
@@ -135,7 +169,10 @@
     <footer class="footer">
       <span>The Grey Line <span id="appVersion"></span> · © 2026 Edson Brusque · MIT License</span>
       <span>
-        Coastlines: Natural Earth · Positions: Astronomy Engine ·
+        Coastlines: Natural Earth · Positions: Astronomy Engine · Prefixes:
+        <a href="https://www.country-files.com/">AD1C's country files</a> · Time zones:
+        <a href="https://github.com/evansiroky/timezone-boundary-builder">timezone-boundary-builder</a>
+        (<a href="https://opendatacommons.org/licenses/odbl/">ODbL</a>) ·
         <a href="third-party-licenses.txt">Third-party licenses</a>
       </span>
     </footer>

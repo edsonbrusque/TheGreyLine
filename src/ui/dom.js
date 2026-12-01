@@ -19,6 +19,12 @@ export function onPixelRatioChange(callback) {
   );
 }
 
+/** Shows `text` in a panel's message line (.field-message), styled as an error or not. */
+export function showFieldMessage(message, text, isError) {
+  message.textContent = text;
+  message.classList.toggle("is-error", isError);
+}
+
 /** Replaces the contents of a <dl> with [term, value] rows; a value is text or a node. */
 export function fillDefinitionList(list, rows) {
   list.replaceChildren(

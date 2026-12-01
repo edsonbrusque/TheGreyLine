@@ -2,7 +2,7 @@
 
 A day, night and greyline world map for radio amateurs.
 
-The Grey Line shows where it is day, twilight and night anywhere on Earth, now or at any moment you choose, along with the points where the Sun and the Moon are overhead and your own station. From your station it draws the short and long path to any place, with bearings and distances, on the world map or on a map centred on you. It is built for the radio amateur's interest in the terminator: low-band signals travel well along the greyline, and it matters when your station and a distant one sit in it together.
+The Grey Line shows where it is day, twilight and night anywhere on Earth, now or at any moment you choose, along with the points where the Sun and the Moon are overhead and your own station. From your station it draws the short and long path to any place, with bearings and distances, on the world map or on a map centred on you, and it keeps the stations you pin by callsign. It is built for the radio amateur's interest in the terminator: low-band signals travel well along the greyline, and it matters when your station and a distant one sit in it together.
 
 It runs entirely in the browser, with no account, API key or map tiles. The map, the shading and the astronomy are computed on the page.
 
@@ -25,7 +25,8 @@ pwsh ./deploy.ps1    # test, build, publish and verify; needs deploy.local.ps1 (
 - **Home.** Type a Maidenhead locator (`FN31pr`) or a latitude and longitude (`41.71, -72.73`), or use **Pick on map**. Home is saved in this browser only. The Home panel lists its sunrise, sunset and dawn and dusk times in UTC; a time on the next or previous UTC date is marked +1d or −1d.
 - **The map.** Point at any place to read its position, locator, Sun altitude and light, and, with home set, its bearing and distance from home. The shading starts at official sunset (Sun 0.833° below the horizon), then civil twilight to −6°, nautical to −12°, astronomical to −18°, then night.
 - **Views.** **World** shows the whole Earth. **Azimuthal** is centred on home: every path from home is a straight line, rings mark every 5,000 km and the edge shows the bearings, with home's antipode all around the rim.
-- **Paths.** With home set, click a place to draw the short path (solid) and long path (dashed). The Path panel gives both bearings, the bearings back to you and the distances, and the place's sunrise and sunset. **Clear** or Esc removes it.
+- **Paths.** With home set, click a place or select a pin to draw the short path (solid) and long path (dashed). The Path panel gives both bearings, the bearings back to you and the distances, and the place's local time, sunrise and sunset. **Clear** or Esc removes it.
+- **Pins.** Type a callsign, optionally followed by a locator or a latitude and longitude (`W1AW FN31pr`). A callsign alone goes at its country's centre (a hollow dot), and a portable call such as `VP9/W1AW` counts for the country it is operated from. Select a pin in the list or on the map to make it the target; the Path panel adds its country and a link to its qrz.com page. Pins whose dots would overlap share one, labelled `W1AW +2`, and each click on it selects the next. Pins are saved in this browser; **Export** and **Import** move them to another as a JSON file.
 
 ## More
 
@@ -37,4 +38,4 @@ pwsh ./deploy.ps1    # test, build, publish and verify; needs deploy.local.ps1 (
 
 [MIT](LICENSE) © 2026 Edson Brusque.
 
-Coastlines and borders: [Natural Earth](https://www.naturalearthdata.com/) (public domain), via `world-atlas`. Sun and Moon positions: [Astronomy Engine](https://github.com/cosinekitty/astronomy) (MIT). Projections: `d3-geo`; map data decoding: `topojson-client` (both ISC). The page footer links to `third-party-licenses.txt`, the build's list of bundled libraries and their licenses; Astronomy Engine's notice, which that list cannot include, stays in the JavaScript bundle.
+Coastlines and borders: [Natural Earth](https://www.naturalearthdata.com/) (public domain), via `world-atlas`. Sun and Moon positions: [Astronomy Engine](https://github.com/cosinekitty/astronomy) (MIT). Projections: `d3-geo`; map data decoding: `topojson-client` (both ISC). Callsign prefixes: [AD1C's country files](https://www.country-files.com/) (MIT). Time zones: `@photostructure/tz-lookup` (CC0), built from [timezone-boundary-builder](https://github.com/evansiroky/timezone-boundary-builder) data (ODbL). The page footer links to `third-party-licenses.txt`, the build's list of bundled libraries and their licenses. Astronomy Engine's notice and the country file's, which that list cannot include, stay in the JavaScript files.

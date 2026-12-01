@@ -16,11 +16,8 @@ const UTC_DAY_FORMAT = new Intl.DateTimeFormat("en-GB", {
   year: "numeric",
 });
 
-const LOCAL_DAY_FORMAT = new Intl.DateTimeFormat("en-GB", {
-  weekday: "short",
-  day: "numeric",
-  month: "short",
-});
+// One formatter per time zone (undefined: the browser's), built on first use.
+const zoneFormats = new Map();
 
 const UTC_DAY_MONTH_FORMAT = new Intl.DateTimeFormat("en-GB", {
   timeZone: "UTC",
@@ -39,22 +36,37 @@ export function formatUtcDay(date) {
   return UTC_DAY_FORMAT.format(date);
 }
 
-/** "Mon 30 Nov 17:14 (UTC−5)" in the browser's time zone. */
-export function formatLocal(date) {
-  const time = `${pad2(date.getHours())}:${pad2(date.getMinutes())}`;
-  return `${LOCAL_DAY_FORMAT.format(date)} ${time} (${formatUtcOffset(date)})`;
+/**
+ * "Mon 30 Nov 17:14 (UTC−5)": the clock at `date` in the IANA time zone
+ * `timeZone` ("America/New_York"), or in the browser's when it is omitted.
+ */
+export function formatTimeInZone(date, timeZone) {
+  const part = Object.fromEntries(
+    zoneFormat(timeZone)
+      .formatToParts(date)
+      .map(({ type, value }) => [type, value]),
+  );
+  // Intl writes the offset "GMT-5", "GMT+5:30" or "GMT"; the app writes UTC and a true minus.
+  const offset = part.timeZoneName.replace("GMT", "UTC").replace("-", "−");
+  return `${part.weekday} ${part.day} ${part.month} ${part.hour}:${part.minute} (${offset})`;
 }
 
-/** The browser's offset from UTC at `date`: "UTC", "UTC−5", "UTC+5:30". */
-function formatUtcOffset(date) {
-  const offsetMinutes = -date.getTimezoneOffset();
-  if (offsetMinutes === 0) {
-    return "UTC";
+function zoneFormat(timeZone) {
+  let format = zoneFormats.get(timeZone);
+  if (!format) {
+    format = new Intl.DateTimeFormat("en-GB", {
+      timeZone,
+      weekday: "short",
+      day: "numeric",
+      month: "short",
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+      timeZoneName: "shortOffset",
+    });
+    zoneFormats.set(timeZone, format);
   }
-  const sign = offsetMinutes > 0 ? "+" : "−";
-  const hours = Math.floor(Math.abs(offsetMinutes) / 60);
-  const minutes = Math.abs(offsetMinutes) % 60;
-  return `UTC${sign}${hours}${minutes ? ":" + pad2(minutes) : ""}`;
+  return format;
 }
 
 /** "20 Mar 14:46 UTC" for the season button tooltips. */

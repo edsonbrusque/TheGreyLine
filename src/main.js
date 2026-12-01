@@ -1,7 +1,7 @@
 /**
- * App orchestration: owns the state (time, live mode, home, target, view,
- * picking), wires the maps and the panels, and keeps the URL in step with
- * the time shown.
+ * App orchestration: owns the state (time, live mode, home, target, pins,
+ * view, picking), wires the maps and the panels, and keeps the URL in step
+ * with the time shown.
  */
 
 import "./app.css";
@@ -9,16 +9,19 @@ import { APP_VERSION } from "./version.js";
 import { subsolarPoint, sublunarPoint, moonPhase } from "./astro/subpoints.js";
 import { sunTimes } from "./astro/sunTimes.js";
 import { pathsBetween } from "./geo/greatCircle.js";
+import { mergePins, nextSelectedCall } from "./pins/pins.js";
 import { floorToMinute, formatIsoParam, parseIsoParam } from "./time/timeParams.js";
+import { loadTimeZones, timeZoneAt } from "./time/timeZone.js";
 import { createMapView } from "./map/mapView.js";
 import { AZIMUTHAL_VIEW, WORLD_VIEW } from "./map/views.js";
 import { loadWorld } from "./map/basemap.js";
 import { createTimeControls } from "./ui/timeControls.js";
 import { createHomePanel } from "./ui/homePanel.js";
+import { createPinsPanel } from "./ui/pinsPanel.js";
 import { createPathPanel } from "./ui/pathPanel.js";
 import { createLegend, describePointer, showSky } from "./ui/readouts.js";
-import { formatLocal, formatUtcDay, formatUtcTime } from "./ui/format.js";
-import { loadHome, loadView, saveHome, saveView } from "./storage.js";
+import { formatTimeInZone, formatUtcDay, formatUtcTime } from "./ui/format.js";
+import { loadHome, loadPins, loadView, saveHome, savePins, saveView } from "./storage.js";
 
 // How often the live view checks the clock. It redraws only when the minute
 // changes; 10 s keeps it within a few seconds of the change.
@@ -38,6 +41,8 @@ const state = {
   live: !initialTime,
   home: loadHome(),
   target: null, // the place picked on the map, for the paths from home
+  pins: loadPins(), // sorted by callsign; replaced, never changed in place
+  selectedCall: null, // the pin that is the target instead, if any
   view: "world", // the chosen view; one centred on home shows only with a home
   picking: false,
   pointer: null, // map position under the pointer, if any
@@ -50,10 +55,12 @@ const mapCallbacks = {
     state.pointer = position;
     showPointer();
   },
-  onSelect: (position) => {
+  onSelect: (position, pinsHere) => {
     if (state.picking) {
       setHome(position);
       setPicking(false);
+    } else if (pinsHere) {
+      selectPin(nextSelectedCall(pinsHere, state.selectedCall));
     } else if (state.home) {
       setTarget(position);
     }
@@ -105,6 +112,34 @@ const homePanel = createHomePanel(
   },
 );
 
+const pinsPanel = createPinsPanel(
+  {
+    form: $("#pinForm"),
+    input: $("#pinInput"),
+    message: $("#pinMessage"),
+    emptyHint: $("#pinEmptyHint"),
+    list: $("#pinList"),
+    exportButton: $("#exportPinsButton"),
+    importButton: $("#importPinsButton"),
+    importInput: $("#importPinsInput"),
+  },
+  {
+    onAddPin: (pin) => {
+      setPins(mergePins(state.pins, [pin]));
+      selectPin(pin.call);
+    },
+    // Selecting the selected pin again deselects it.
+    onSelectPin: (call) => selectPin(call === state.selectedCall ? null : call),
+    onRemovePin: (call) => {
+      if (call === state.selectedCall) {
+        state.selectedCall = null;
+      }
+      setPins(state.pins.filter((pin) => pin.call !== call));
+    },
+    onImportPins: (pins) => setPins(mergePins(state.pins, pins)),
+  },
+);
+
 const pathPanel = createPathPanel(
   {
     hint: $("#pathHint"),
@@ -148,7 +183,7 @@ document.addEventListener("keydown", (event) => {
   }
   if (state.picking) {
     setPicking(false);
-  } else if (state.target && !isTypingField(event.target)) {
+  } else if ((state.target || state.selectedCall) && !isTypingField(event.target)) {
     setTarget(null);
   }
 });
@@ -188,9 +223,46 @@ function setHome(home) {
   scheduleRender();
 }
 
+// A place picked on the map; null clears the target, a selected pin included.
 function setTarget(target) {
   state.target = target;
+  state.selectedCall = null;
+  if (target) {
+    requestTimeZones();
+  }
   scheduleRender();
+}
+
+// Makes the pin with this callsign the target (null: no pin).
+function selectPin(call) {
+  state.selectedCall = call;
+  state.target = null;
+  if (call) {
+    requestTimeZones();
+  }
+  scheduleRender();
+}
+
+// The target's local time needs the time-zone data, loaded with the first
+// target; the page renders again once it arrives. A failed load leaves the
+// local time out and is tried again with the next target.
+function requestTimeZones() {
+  loadTimeZones().then(scheduleRender, (error) =>
+    console.error("Loading the time zones failed:", error),
+  );
+}
+
+function setPins(pins) {
+  state.pins = pins;
+  if (!savePins(pins)) {
+    pinsPanel.showMessage("This browser would not save the pins; they last until the page is closed.", true);
+  }
+  scheduleRender();
+}
+
+// The selected pin, if any.
+function selectedPin() {
+  return state.pins.find((pin) => pin.call === state.selectedCall) ?? null;
 }
 
 // Escape typed in a field belongs to that field (abandoning a typed locator
@@ -253,13 +325,17 @@ function render() {
     phase: moonPhase(state.time),
   };
   state.scene = scene;
-  const paths = state.home && state.target ? pathsBetween(state.home, state.target) : null;
+  const pin = selectedPin();
+  const target = pin ?? state.target; // the selected pin, or a place picked on the map
+  const paths = state.home && target ? pathsBetween(state.home, target) : null;
   showMap({
     subsolar: scene.subsolar,
     sublunar: scene.sublunar,
     home: state.home,
-    target: state.target,
+    target,
     paths,
+    pins: state.pins,
+    selectedCall: state.selectedCall,
   });
   timeControls.show(state.time, state.live);
   homePanel.show({
@@ -269,13 +345,16 @@ function render() {
     picking: state.picking,
     sunTimes: state.home && sunTimes(state.home, state.time),
   });
+  pinsPanel.show({ pins: state.pins, selectedCall: state.selectedCall });
   pathPanel.show({
     home: state.home,
-    target: state.target,
+    target,
+    pin,
     paths,
     time: state.time,
     subsolar: scene.subsolar,
-    targetSunTimes: state.target && sunTimes(state.target, state.time),
+    targetSunTimes: target && sunTimes(target, state.time),
+    timeZone: target && timeZoneAt(target),
   });
   showSky($("#skyDetails"), scene);
   showTimeHeader();
@@ -319,7 +398,8 @@ function showMap(mapScene) {
 
 function showTimeHeader() {
   $("#timeUtc").textContent = `${formatUtcDay(state.time)} · ${formatUtcTime(state.time)} UTC`;
-  $("#timeLocal").textContent = `Local ${formatLocal(state.time)}`;
+  // No zone given: the browser's own.
+  $("#timeLocal").textContent = `Local ${formatTimeInZone(state.time)}`;
   const badge = $("#liveBadge");
   badge.textContent = state.live ? "Live" : "Set time";
   badge.classList.toggle("is-live", state.live);

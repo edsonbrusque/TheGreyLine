@@ -2,6 +2,14 @@
 
 Engineering narrative of shipped work, newest first. One entry per commit.
 
+## 2026-12-01 15:53 UTC — Pins by callsign, with country centres and local time
+
+A callsign typed without a position is placed at its DXCC entity's centre from AD1C's country file, bundled as `src/data/cty.dat` (CTY-3639, line endings made LF). The file is MIT-licensed: the site's copyright page and the release's `copyright.txt` say so, read 2026-12-01. Its notice is the `/*!` comment in `countryFileData.js`, which the build keeps in the lazily loaded chunk (35.7 KB gzipped). The site refuses scripted downloads (a browser gets the file), so updates are by hand. Lookup follows the format page's rules: west-positive longitude, `=` for exact callsigns, the first occurrence winning. Reading a portable call is this app's own rule, set out in `callsign.js`: /P and the like are dropped, the shorter of two parts is the prefix, and /MM has no country. A call-area digit replaces the call's own, as logging programs do: a bare /9 dropped would leave UA3ABC/9 in European Russia, 2,700 km from Asiatic Russia's centre. WAE-only entities such as Sicily are kept, since they place a station better than the entity around them.
+
+Local time comes from `@photostructure/tz-lookup` (CC0, 29.2 KB gzipped), which maps a position to an IANA zone, then Intl's `shortOffset` gives that zone's offset, summer time included. The package README reports that about 5% of likely-inhabited points get a zone whose offsets differ from those of the precise `geo-tz`. Its grid comes from timezone-boundary-builder, whose output data is ODbL, hence the footer credit. A position-based zone, not cty.dat's offset, because cty.dat has one standard-time offset per entity: the lower 48 states all read as Eastern, with no summer time. Both chunks load on first need: the country file when the pin field gets focus, the zones with the first target.
+
+Callsigns placed by prefix alone stack exactly at their country's centre, and some neighbouring centres fall close together: Italy and Vatican City are about 3 px apart on a 1000 px world map. So pins whose dots land within the 10 px click radius share one dot, labelled with the selected pin, or else the first, plus a count ("W1AW +2"). Each click on it selects the next pin, then none, so a lone pin toggles as its list entry does.
+
 ## 2026-12-01 13:00 UTC — Azimuthal view, short and long paths, and sun times
 
 The world map module became `mapView.js`, a canvas that draws whichever view `views.js` fits to it: the equirectangular world or an azimuthal equidistant map centred on home. Each view has its own canvas and only the shown one renders, so switching back reuses the other's layers instead of redrawing its basemap (70–100 ms of main-thread work in Chromium on this desktop, measured).

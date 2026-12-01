@@ -4,9 +4,11 @@
  */
 
 import { isValidLatLon } from "./geo/coords.js";
+import { sanitizePins } from "./pins/pins.js";
 
 const HOME_KEY = "thegreyline.home";
 const VIEW_KEY = "thegreyline.view";
+const PINS_KEY = "thegreyline.pins";
 
 /** The saved home as { lat, lon }, or null. */
 export function loadHome() {
@@ -31,6 +33,17 @@ export function loadView() {
 /** Saves the map view's name. Returns false when the browser refuses storage. */
 export function saveView(view) {
   return writeJson(VIEW_KEY, view);
+}
+
+/** The saved pins (see pins.js), the invalid ones dropped; empty when none are saved. */
+export function loadPins() {
+  const saved = readJson(PINS_KEY);
+  return Array.isArray(saved) ? sanitizePins(saved).pins : [];
+}
+
+/** Saves the pins. Returns false when the browser refuses storage. */
+export function savePins(pins) {
+  return writeJson(PINS_KEY, pins);
 }
 
 function readJson(key) {

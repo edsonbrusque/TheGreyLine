@@ -3,9 +3,8 @@
  * clear it, and show what the Sun is doing there and when it rises and sets.
  */
 
-import { locatorToLatLon } from "../geo/maidenhead.js";
-import { parseLatLon } from "../geo/coords.js";
-import { fillDefinitionList } from "./dom.js";
+import { parsePosition } from "../geo/coords.js";
+import { fillDefinitionList, showFieldMessage } from "./dom.js";
 import { formatUtcDay } from "./format.js";
 import { fillSunTimesTable, placeRows } from "./readouts.js";
 
@@ -22,8 +21,7 @@ export function createHomePanel(elements, { onSetHome, onClearHome, onTogglePick
 
   form.addEventListener("submit", (event) => {
     event.preventDefault();
-    // A locator gives the centre of its cell.
-    const position = locatorToLatLon(input.value) ?? parseLatLon(input.value);
+    const position = parsePosition(input.value);
     if (!position) {
       showMessage(INPUT_HELP, true);
       return;
@@ -35,8 +33,7 @@ export function createHomePanel(elements, { onSetHome, onClearHome, onTogglePick
   clearButton.addEventListener("click", onClearHome);
 
   function showMessage(text, isError) {
-    message.textContent = text;
-    message.classList.toggle("is-error", isError);
+    showFieldMessage(message, text, isError);
   }
 
   return {

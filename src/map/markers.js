@@ -1,8 +1,10 @@
 /**
- * Map symbols for the Sun, the Moon, home and the target, and the style of
- * the paths between home and the target. Sizes are in CSS pixels; the same
- * functions draw the legend icons.
+ * Map symbols for the Sun, the Moon, home, the target and pins, and the
+ * style of the paths between home and the target. Sizes are in CSS pixels;
+ * the same functions draw the legend icons.
  */
+
+import { MAP_COLORS } from "./palette.js";
 
 const SUN_RADIUS = 6;
 const SUN_RAY_COUNT = 8;
@@ -20,6 +22,14 @@ const PATH_WIDTH = 2;
 const PATH_HALO_WIDTH = 4.5;
 const LONG_PATH_DASH = [8, 5];
 const PATH_SAMPLE_HALF_LENGTH = 9;
+const PIN_COLOR = "#0e7490";
+const PIN_RADIUS = 3.5;
+const PIN_RING_WIDTH = 1.5;
+const PIN_HALO_WIDTH = 4;
+const PIN_LABEL_FONT = "600 11px system-ui, sans-serif";
+const LABEL_HALO_WIDTH = 3;
+// Clear of the target's diamond, which stands in for a selected pin's dot.
+const PIN_LABEL_OFFSET = TARGET_HALF_DIAGONAL + 3;
 
 export function drawSun(ctx, x, y) {
   ctx.save();
@@ -116,4 +126,51 @@ function drawPathSample(ctx, x, y, isLongPath) {
   ctx.moveTo(x - PATH_SAMPLE_HALF_LENGTH, y);
   ctx.lineTo(x + PATH_SAMPLE_HALF_LENGTH, y);
   strokeGreatCirclePath(ctx, isLongPath);
+}
+
+/** A pin's dot: filled, or hollow when the pin only sits at its country's centre. */
+export function drawPin(ctx, x, y, approximate) {
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(x, y, PIN_RADIUS, 0, 2 * Math.PI);
+  ctx.strokeStyle = HALO_COLOR;
+  ctx.lineWidth = PIN_HALO_WIDTH;
+  ctx.stroke();
+  ctx.fillStyle = approximate ? HALO_COLOR : PIN_COLOR;
+  ctx.fill();
+  ctx.strokeStyle = PIN_COLOR;
+  ctx.lineWidth = PIN_RING_WIDTH;
+  ctx.stroke();
+  ctx.restore();
+}
+
+/** A pin's label ("W1AW", or "W1AW +2" for a dot shared by three pins), right of its dot. */
+export function drawPinLabel(ctx, x, y, text) {
+  ctx.save();
+  ctx.font = PIN_LABEL_FONT;
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  fillTextWithHalo(ctx, text, x + PIN_LABEL_OFFSET, y, PIN_COLOR);
+  ctx.restore();
+}
+
+/**
+ * Text in `color` over a light halo, so it reads on the night side too. The
+ * caller sets the font and alignment.
+ */
+export function fillTextWithHalo(ctx, text, x, y, color) {
+  ctx.lineJoin = "round";
+  ctx.lineWidth = LABEL_HALO_WIDTH;
+  ctx.strokeStyle = MAP_COLORS.labelHalo;
+  ctx.strokeText(text, x, y);
+  ctx.fillStyle = color;
+  ctx.fillText(text, x, y);
+}
+
+export function drawPinSample(ctx, x, y) {
+  drawPin(ctx, x, y, false);
+}
+
+export function drawApproximatePinSample(ctx, x, y) {
+  drawPin(ctx, x, y, true);
 }

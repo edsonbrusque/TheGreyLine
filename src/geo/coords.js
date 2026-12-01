@@ -4,7 +4,17 @@
  * north and east positive.
  */
 
+import { locatorToLatLon } from "./maidenhead.js";
+
 export const DEG = Math.PI / 180;
+
+/**
+ * A typed place: a locator ("FN31pr", giving the centre of its cell) or
+ * latitude and longitude (see parseLatLon). Returns { lat, lon } or null.
+ */
+export function parsePosition(text) {
+  return locatorToLatLon(text) ?? parseLatLon(text);
+}
 
 /** Wraps a longitude into [-180, 180). */
 export function normalizeLongitude(lon) {

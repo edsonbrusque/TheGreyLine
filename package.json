@@ -16,6 +16,7 @@
     "test:watch": "vitest"
   },
   "dependencies": {
+    "@photostructure/tz-lookup": "^11.8.0",
     "astronomy-engine": "^2.1.19",
     "d3-geo": "^3.1.2",
     "topojson-client": "^3.1.0",

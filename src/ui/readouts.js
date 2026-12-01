@@ -15,6 +15,8 @@ import {
   drawTarget,
   drawShortPathSample,
   drawLongPathSample,
+  drawPinSample,
+  drawApproximatePinSample,
 } from "../map/markers.js";
 import { fillDefinitionList, fillTableRows, onPixelRatioChange } from "./dom.js";
 import { utcDaysBetween } from "../time/timeParams.js";
@@ -55,6 +57,8 @@ function fillLegend(list) {
     [drawTarget, "Target"],
     [drawShortPathSample, "Short path"],
     [drawLongPathSample, "Long path"],
+    [drawPinSample, "Pin"],
+    [drawApproximatePinSample, "Pin at its country's centre"],
   ];
   for (const [draw, label] of symbols) {
     list.append(legendItem(symbolIcon(draw), label));

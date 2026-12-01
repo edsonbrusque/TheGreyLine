@@ -1,17 +1,19 @@
 /**
- * Path panel: the target picked on the map, the short and long path to it
- * from home, and what the Sun is doing there.
+ * Path panel: the target (a pin, or a place picked on the map), the short
+ * and long path to it from home, and its local time and Sun.
  */
 
+import { baseCall } from "../pins/callsign.js";
 import { fillDefinitionList, fillTableRows } from "./dom.js";
-import { formatBearing, formatKm, formatMiles } from "./format.js";
+import { formatBearing, formatKm, formatMiles, formatTimeInZone } from "./format.js";
 import { describeAllDay, eventTimeNode, placeRows } from "./readouts.js";
 
-const HINT_NO_HOME = "Set home, then click the map for the paths to any place.";
-const HINT_NO_TARGET = "Click the map for the short and long path from home.";
+const HINT_NO_HOME = "Set home, then click the map or a pin for the paths to it.";
+const HINT_NO_TARGET = "Click the map or a pin for the short and long path from home.";
 const HINT_AT_HOME = "That is home: there is no path to draw.";
 // The path table's value columns: short path, long path.
 const PATH_COLUMNS = 2;
+const QRZ_PAGE_URL = "https://www.qrz.com/db/";
 
 /**
  * `elements` holds the panel's DOM nodes: hint, table and its body (rows),
@@ -23,13 +25,14 @@ export function createPathPanel(elements, { onClearTarget }) {
 
   return {
     /**
-     * Reflects home and the target ({ lat, lon } or null), their paths
-     * (from pathsBetween, or null), the time shown, the subsolar point and
-     * the target's sun times (from sunTimes, or null).
+     * Reflects home and the target ({ lat, lon } or null), the pin that is
+     * the target (or null), their paths (from pathsBetween, or null), the
+     * time shown, the subsolar point, the target's sun times (from
+     * sunTimes, or null) and its IANA time zone (null while unknown).
      */
-    show({ home, target, paths, time, subsolar, targetSunTimes }) {
+    show({ home, target, pin, paths, time, subsolar, targetSunTimes, timeZone }) {
       clearButton.disabled = !target;
-      hint.textContent = pathHint(home, target, paths);
+      hint.textContent = pathHint(home, target, pin, paths);
       table.hidden = !paths;
       if (paths) {
         fillPathRows(rows, paths);
@@ -38,22 +41,64 @@ export function createPathPanel(elements, { onClearTarget }) {
         details.replaceChildren();
         return;
       }
+      // Rebuilt on every render (the times and the Sun change), which would
+      // drop keyboard focus from the qrz.com link; it is given back, without
+      // scrolling the page back to it once a minute.
+      const linkHadFocus = details.contains(document.activeElement);
       fillDefinitionList(details, [
+        ...(pin ? pinRows(pin) : []),
+        ...(timeZone ? [["Local time", localTimeNode(time, timeZone)]] : []),
         ...placeRows(target, subsolar),
         ...sunriseRows(targetSunTimes, time),
       ]);
+      if (linkHadFocus) {
+        details.querySelector("a")?.focus({ preventScroll: true });
+      }
     },
   };
 }
 
-function pathHint(home, target, paths) {
+function pathHint(home, target, pin, paths) {
   if (!home) {
     return HINT_NO_HOME;
   }
   if (!target) {
     return HINT_NO_TARGET;
   }
-  return paths ? "" : HINT_AT_HOME;
+  if (!paths) {
+    return HINT_AT_HOME;
+  }
+  if (pin?.approximate) {
+    return `${pin.call} sits at the centre of ${pin.country ?? "its country"}; add its locator for truer paths.`;
+  }
+  return "";
+}
+
+function pinRows(pin) {
+  return [
+    ["Station", qrzLink(pin.call)],
+    ["Country", pin.country ?? "—"],
+  ];
+}
+
+// The callsign, linked to the operator's qrz.com page (a portable call's
+// page is its operator's own: VP9/W1AW → W1AW).
+function qrzLink(call) {
+  const operator = baseCall(call);
+  const link = document.createElement("a");
+  link.href = QRZ_PAGE_URL + encodeURIComponent(operator);
+  link.target = "_blank";
+  link.rel = "noopener noreferrer";
+  link.title = `${operator} on qrz.com`;
+  link.textContent = call;
+  return link;
+}
+
+function localTimeNode(time, timeZone) {
+  const node = document.createElement("span");
+  node.textContent = formatTimeInZone(time, timeZone);
+  node.title = `${timeZone}, the time zone estimated from the position`;
+  return node;
 }
 
 function fillPathRows(body, { short, long }) {

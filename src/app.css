@@ -322,7 +322,8 @@ input[type="text"] {
 }
 
 input:focus-visible,
-.btn:focus-visible {
+.btn:focus-visible,
+.details a:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
@@ -408,7 +409,8 @@ input:focus-visible,
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
-.home-form {
+/* A text field with its submit button beside it. */
+.entry-form {
   display: flex;
   gap: 8px;
 }
@@ -449,6 +451,61 @@ input:focus-visible,
   margin: 0;
   font-family: var(--mono);
   text-align: right;
+}
+
+.details a {
+  color: var(--accent);
+}
+
+.panel-actions {
+  display: flex;
+  gap: 6px;
+}
+
+/* The pins, scrolling inside the panel once there are many. */
+.pin-list {
+  display: grid;
+  gap: 4px;
+  max-height: 18rem;
+  margin: 10px 0 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.pin-list:empty {
+  display: none;
+}
+
+.pin-item {
+  display: flex;
+  gap: 6px;
+}
+
+/* A pin's row is a .btn (is-active: the selected pin, the target) laid out
+   as callsign, then where it is. */
+.pin-select {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+  padding: 5px 8px;
+  text-align: left;
+}
+
+.pin-call {
+  font-family: var(--mono);
+  font-weight: 600;
+}
+
+.pin-where {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 0.8rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* Small tables in the panels: a row label, then right-aligned values. */

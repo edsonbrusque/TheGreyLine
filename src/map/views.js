@@ -19,6 +19,7 @@ import { DEG } from "../geo/coords.js";
 import { CIRCUMFERENCE_KM } from "../geo/greatCircle.js";
 import { formatBearing, formatKm } from "../ui/format.js";
 import { drawGraticule } from "./basemap.js";
+import { fillTextWithHalo } from "./markers.js";
 import { MAP_COLORS } from "./palette.js";
 import { shadeAzimuthal, shadeEquirectangular } from "./shading.js";
 
@@ -30,7 +31,6 @@ const HALF_CIRCUMFERENCE_KM = CIRCUMFERENCE_KM / 2;
 // The rim is 20,015 km away; a 20,000 km ring would sit on it.
 const RING_DISTANCES_KM = [5000, 10000, 15000];
 const LABEL_FONT = "11px system-ui, sans-serif";
-const LABEL_HALO_WIDTH = 3;
 // Ring labels sit just right of the north spoke and just above their ring.
 const RING_LABEL_SPOKE_GAP_PX = 3;
 const RING_LABEL_RING_GAP_PX = 1;
@@ -116,26 +116,20 @@ function drawRangeGrid(ctx, disc) {
   ctx.restore();
 }
 
-/**
- * Ring distances along the north spoke, with a light halo so they read on
- * the night side too, and bearings around the rim.
- */
+/** Ring distances along the north spoke, and bearings around the rim. */
 function drawRangeLabels(ctx, disc) {
   ctx.save();
   ctx.font = LABEL_FONT;
   ctx.textBaseline = "bottom";
   ctx.textAlign = "left";
-  ctx.lineJoin = "round";
-  ctx.lineWidth = LABEL_HALO_WIDTH;
-  ctx.strokeStyle = MAP_COLORS.rangeLabelHalo;
-  ctx.fillStyle = MAP_COLORS.rangeLabel;
   for (const km of RING_DISTANCES_KM) {
-    const position = [
+    fillTextWithHalo(
+      ctx,
+      formatKm(km),
       disc.x + RING_LABEL_SPOKE_GAP_PX,
       disc.y - kmToPixels(km, disc) - RING_LABEL_RING_GAP_PX,
-    ];
-    ctx.strokeText(formatKm(km), ...position);
-    ctx.fillText(formatKm(km), ...position);
+      MAP_COLORS.rangeLabel,
+    );
   }
   ctx.textBaseline = "middle";
   ctx.textAlign = "center";
