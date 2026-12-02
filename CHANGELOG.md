@@ -21,6 +21,7 @@ All notable changes to The Grey Line are recorded here. The format follows [Keep
 - Added space weather from NOAA to the Sun and Moon panel: the latest solar flux, Kp and X-ray class, and the levels of NOAA's radio blackout (R), solar radiation storm (S) and geomagnetic storm (G) scales, with NOAA's description of the effect on HF for each level that has one. It shows the present and is read again every 15 minutes.
 - Added a Kp row to the best times: NOAA's planetary Kp every 3 hours, measured or forecast, coloured by geomagnetic storm level. From G2 up the readout quotes NOAA's description of the storm's effect on HF; at G2, only for a path that reaches high geomagnetic latitudes.
 - Added band rows to the best times, 160 to 10 m, from WSPR spots read from wspr.live: for each half-hour, on how many of the last 7 days a station near one end heard one near the other, with a key, and hatching where too few stations were on the air to tell. The readout lists the bands heard at the time pointed at. Only the centres of home's and the target's 4-character grid squares are sent to wspr.live.
+- Added a link to the source code on GitHub in the page footer.
 
 ### Changed
 

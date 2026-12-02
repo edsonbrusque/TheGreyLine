@@ -4,7 +4,7 @@
 
 ### Goal
 
-A greyline page for radio amateurs at `edsonbrusque.com/thegreyline`, in English. It joins the strengths of timeanddate's Day and Night map (whole-globe view, exact twilight bands, Sun and Moon positions, quick time jumps) and the Radio-Timetraveller greyline map (home location, paths, bearings, sunrise/sunset). On top of those it adds stations pinned by callsign, the best times to work them, and live solar conditions.
+A greyline page for radio amateurs, on a domain of its own, in English. It joins the strengths of timeanddate's Day and Night map (whole-globe view, exact twilight bands, Sun and Moon positions, quick time jumps) and the Radio-Timetraveller greyline map (home location, paths, bearings, sunrise/sunset). On top of those it adds stations pinned by callsign, the best times to work them, and live solar conditions.
 
 ### Approach
 
@@ -27,5 +27,4 @@ A greyline page for radio amateurs at `edsonbrusque.com/thegreyline`, in English
 
 ### Risks / open questions
 
-- **Final address:** `/thegreyline` is for development; where it finally lives is decided later (the build works under any path).
-- **wspr.live's consent:** its page invites app authors to get in touch. Write before the band rows go live, and adapt the query to its answer.
+- **wspr.live's consent:** its page invites app authors to get in touch. The band rows are live: write now, and adapt the query to its answer.

@@ -5,14 +5,7 @@ dist/
 tmp/
 .playwright-mcp/
 
-# Local cross-session memory for Claude + working notes. Gitignored on purpose: it holds WIP and
-# personal context not meant for git history, and rides the C:\Devel folder sync between machines.
-*.local.md
-
-# deploy.ps1's server-specific settings (SSH host, server and local paths), kept
-# out of the repository; deploy.local.example.ps1 shows the format.
-deploy.local.ps1
-
-# Radio-Timetraveller's greyline map (third-party, all rights reserved): kept beside the repo
-# as a feature reference only, never committed.
-GREYLINE_MAP_V1.91/
+# Local-only files, never committed: working notes for this checkout (such as
+# MEMORY.local.md) and a deploy script for your own server (every server differs;
+# the build is plain static files that any host can serve).
+*.local.*

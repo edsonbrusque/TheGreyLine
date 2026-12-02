@@ -1,10 +1,10 @@
 # CLAUDE.md
 
-Guidance for AI assistants and new contributors. The shared VPS, deploy conventions and the `edsonbrusque.com` docroot layout are in the umbrella `C:\Devel\WebProjects\CLAUDE.md`.
+Guidance for AI assistants and new contributors.
 
 ## Overview
 
-The Grey Line is a static, single-page greyline map for radio amateurs, served at `edsonbrusque.com/thegreyline`. Vanilla JS, Vite build, Vitest tests. Everything is computed in the browser: no server code, no map tiles, no API keys of ours (HamQTH lookups use the visitor's own; NOAA's space weather and wspr.live's WSPR spots need none). The phased plan lives in [TODO.md](TODO.md).
+The Grey Line is a static, single-page greyline map for radio amateurs, served from a domain of its own. Vanilla JS, Vite build, Vitest tests. Everything is computed in the browser: no server code, no map tiles, no API keys of ours (HamQTH lookups use the visitor's own; NOAA's space weather and wspr.live's WSPR spots need none). The phased plan lives in [TODO.md](TODO.md).
 
 ## Commands
 
@@ -13,10 +13,9 @@ npm install
 npm run dev                              # dev server
 npm test                                 # Vitest, once
 npm run build                            # relative asset URLs (base "./"): the same dist/ works under any path
-pwsh ./deploy.ps1 [-SkipTests] [-SkipBuild] [-Preview]
 ```
 
-`deploy.ps1` tests, builds, swaps only `/thegreyline` on the server (old folder removed, staged one renamed in), mirrors `dist/` into the local copy of the docroot, then fetches the page and its script over HTTPS. `-Preview` does the same for `/thegreyline/preview`, leaving the live page alone; the next normal deploy replaces the whole folder and so removes the preview. The SSH host and both paths live in the gitignored `deploy.local.ps1` (format: `deploy.local.example.ps1`), so the repository can be public; a fresh clone must create it before deploying.
+Deploying is left out of the repository: every server differs, and `dist/` is plain static files any host serves. Git ignores every `*.local.*` file, so a deploy script for your own server (say `deploy.local.ps1`) stays out of it.
 
 The build also writes `dist/third-party-licenses.txt` (Vite `build.license`): the bundled libraries' license notices, which MIT and ISC require to ship with copies. The page footer links to it. astronomy-engine ships no LICENSE file, so that list names it without text; its notice is kept instead as the `@preserve` comment in the JS bundle (`comments.legal` in `vite.config.js`). cty.dat is no npm package, so its MIT notice is the `/*!` comment in `src/data/countryFileData.js`, kept the same way in the country-file chunk. The project itself is MIT ([LICENSE](LICENSE)).
 
@@ -40,7 +39,7 @@ The build also writes `dist/third-party-licenses.txt` (Vite `build.license`): th
 | `src/map/basemap.js` | Ocean, the view's grid, land, borders; lazy-loads `world-atlas/countries-50m.json` as its own JS chunk (not a .json fetch: the server gzips JS but not JSON) |
 | `src/map/markers.js`, `palette.js` | Sun/Moon/home/target/pin symbols, path styles and haloed map text (their own colours); basemap and night colours and band opacities |
 | `src/ui/` | `timeControls.js`, `homePanel.js`, `pinsPanel.js`, `hamqthSettings.js` (the key field), `pathPanel.js`, `bestTimesPanel.js` (the timeline card; it adds the band rows itself), `spaceWeatherPanel.js` (NOAA's present conditions, in the Sun and Moon panel), `readouts.js` (legend, pointer line, sun-times table, Sun/Moon panel, `describePlace`), `format.js`, `dom.js` |
-| `src/storage.js` | localStorage (keys prefixed `thegreyline.`; the origin is shared with the other `edsonbrusque.com` apps); never throws |
+| `src/storage.js` | localStorage (keys prefixed `thegreyline.`, as an origin may hold other apps); never throws |
 | `tests/` | Unit tests, with shared stubs in `helpers.js`; `fetch` is stubbed, so no test reaches HamQTH, NOAA or wspr.live. The astronomy tests check against timeanddate.com (its Day and Night map for 2026-11-30 22:14 UTC, its sun pages for sun times); the shading tests compare pixels with d3's inverse projection |
 
 ## Conventions
@@ -52,10 +51,9 @@ The build also writes `dist/third-party-licenses.txt` (Vite `build.license`): th
 
 ## Gotchas
 
-- **Vitest and a lower-case drive letter.** A process started with cwd `c:\…` (lower-case, as this tool's Git Bash inherits from VS Code) loads Vitest twice and every suite fails with `Cannot read properties of undefined (reading 'config')`. Run tests from PowerShell, or `cd` elsewhere and back in Git Bash; the code is fine.
-- **`GREYLINE_MAP_V1.91/`** is Radio-Timetraveller's map, all rights reserved. Feature reference only: gitignored, never copied from.
+- **Vitest and a lower-case drive letter (Windows).** A process whose working directory has a lower-case drive letter (`c:\…`, as some shells started from VS Code report it) loads Vitest twice, and every suite fails with `Cannot read properties of undefined (reading 'config')`. Start it from `C:\…` (PowerShell does), or `cd` elsewhere and back; the code is fine.
 - **Updating cty.dat is a browser job.** country-files.com refuses scripted downloads. Download the current CTY release zip in a browser, replace `src/data/cty.dat` with its `cty.dat` converted to LF (`git diff --check` flags the CRs otherwise), update the release number and date in `countryFileData.js`'s comment, and run the tests: they check lookups against the bundled file.
 
 ## Session memory
 
-Non-committable working notes (WIP state, cross-session breadcrumbs) go in `MEMORY.local.md` at the repo root: gitignored, synced with the `C:\Devel` folder. Read it at the start of a session.
+Non-committable working notes (WIP state, cross-session breadcrumbs, this checkout's particulars) go in `MEMORY.local.md` at the repo root, gitignored. Read it at the start of a session.

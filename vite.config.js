@@ -8,8 +8,8 @@ const pkg = JSON.parse(
 );
 
 export default defineConfig({
-  // Relative asset URLs: the same build works at edsonbrusque.com/thegreyline/
-  // or under any other path, with no --base flag.
+  // Relative asset URLs: the same build works at a domain's root or under any
+  // path, with no --base flag.
   base: "./",
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),

@@ -8,7 +8,7 @@ It runs entirely in the browser, with no map tiles, and needs no account or API 
 
 ![The Grey Line: world map with civil, nautical and astronomical twilight bands, the Sun and Moon overhead points, and the short and long paths from a home station in Connecticut to Tokyo, both in the greyline; under it the time controls and the best-times timeline, which marks their shared greyline windows](docs/screenshot.png)
 
-**Live (in development):** <https://edsonbrusque.com/thegreyline/>
+**Live (in development):** <https://pp5oo.com/>
 
 ## Quick start
 
@@ -16,7 +16,7 @@ It runs entirely in the browser, with no map tiles, and needs no account or API 
 npm install
 npm run dev          # http://localhost:5173
 npm test
-pwsh ./deploy.ps1    # test, build, publish and verify; needs deploy.local.ps1 (see deploy.local.example.ps1)
+npm run build        # static files in dist/: host them anywhere, at the root or under a path
 ```
 
 ## Usage
@@ -29,7 +29,7 @@ pwsh ./deploy.ps1    # test, build, publish and verify; needs deploy.local.ps1 (
 - **Best times.** With home set and a target chosen, the Best times card covers the UTC day shown and the next. It shows day, twilight and night at both ends, the windows when both are in the greyline (civil twilight) at once, and how much of the short and long path is dark. Point at it to read any minute, or click to show the map then; **Previous** and **Next** step through the greyline windows, up to 7 days either way. Its band rows, 160 to 10 m, come from [WSPR](https://www.wsprnet.org/) spots over the last 7 days, read from [wspr.live](https://wspr.live/): for each half-hour, on how many of the days a station within 1000 km of one end (less on short paths) heard one near the other, out of the days a transmitter in one area was heard while a receiver in the other was listening. They are hatched where too few were on the air to tell, and shown only for dates within a week of today. WSPR decodes signals far below the noise, so a path heard there was open, not necessarily workable on SSB. To ask, the page sends wspr.live the centres of home's and the target's 4-character grid squares, never their exact positions. Its Kp row is NOAA's planetary Kp every 3 hours, measured or forecast, from about a week back to two or three days ahead, coloured orange to red at geomagnetic storm levels; from G2 up the readout quotes what NOAA says such a storm does to HF, at G2 only for a path that reaches high geomagnetic latitudes.
 - **Space weather.** The Sun and Moon panel shows NOAA's latest solar flux, Kp, X-ray class and the levels of its three scales: radio blackouts (R), solar radiation storms (S) and geomagnetic storms (G). For each level that NOAA says affects HF (every level above 0 except G1), it quotes NOAA's description. It always shows the present, whatever time the map shows, and is read again every 15 minutes while the page is in view.
 - **Pins.** Type a callsign, optionally followed by a locator or a latitude and longitude (`W1AW FN31pr`). A callsign alone goes at its country's centre (a hollow dot), and a portable call such as `VP9/W1AW` counts for the country it is operated from. Select a pin in the list or on the map to make it the target; the Path panel adds its country and a link to its qrz.com page. Pins whose dots would overlap share one, labelled `W1AW +2`, and each click on it selects the next. Pins are saved in this browser; **Export** and **Import** move them to another as a JSON file.
-- **HamQTH lookup.** With a free [HamQTH](https://www.hamqth.com/) account, create an API key under Apps and API keys and save it under **HamQTH lookup** in the Pins panel. A callsign typed alone is then placed where its station's HamQTH profile says, and the Path panel shows its QTH with a link to the profile. A portable call whose prefix or call area moves it (`KH6/W1AW`, `W1AW/4`) still goes at its country's centre. The key is kept in this browser's local storage, which the site's other pages can also read, and is sent only to HamQTH; **Remove** forgets it. If HamQTH refuses it, the page stops using it for the rest of the visit.
+- **HamQTH lookup.** With a free [HamQTH](https://www.hamqth.com/) account, create an API key under Apps and API keys and save it under **HamQTH lookup** in the Pins panel. A callsign typed alone is then placed where its station's HamQTH profile says, and the Path panel shows its QTH with a link to the profile. A portable call whose prefix or call area moves it (`KH6/W1AW`, `W1AW/4`) still goes at its country's centre. The key is kept in this browser's local storage and is sent only to HamQTH; **Remove** forgets it. If HamQTH refuses it, the page stops using it for the rest of the visit.
 
 ## More
 
