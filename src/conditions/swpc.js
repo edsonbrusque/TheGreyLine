@@ -6,10 +6,10 @@
  */
 
 import { MS_PER_HOUR } from "../time/timeParams.js";
+import { asJson, fetchParsed } from "./fetchParsed.js";
 import { SCALES } from "./scales.js";
 
 const SERVICE_URL = "https://services.swpc.noaa.gov/";
-const FETCH_TIMEOUT_MS = 8000;
 // How old the data may get before it is read again: the scales and the
 // X-ray class change within minutes, Kp every 3 hours, the flux daily.
 export const REFRESH_MINUTES = 15;
@@ -41,7 +41,10 @@ const FILES = {
  */
 export async function fetchConditions(previous = null) {
   const entries = await Promise.all(
-    Object.entries(FILES).map(async ([name, [path, parse]]) => [name, await fetchFile(path, parse)]),
+    Object.entries(FILES).map(async ([name, [path, parse]]) => [
+      name,
+      await fetchParsed(SERVICE_URL + path, asJson, parse, `NOAA's ${path}`),
+    ]),
   );
   const readAt = new Date();
   const conditions = { readAt, readTimes: {} };
@@ -52,25 +55,6 @@ export async function fetchConditions(previous = null) {
     conditions.readTimes[name] = keep ? previous.readTimes[name] : readAt;
   }
   return conditions;
-}
-
-async function fetchFile(path, parse) {
-  try {
-    const response = await fetch(SERVICE_URL + path, {
-      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-    });
-    if (!response.ok) {
-      throw new Error(`HTTP ${response.status}`);
-    }
-    const value = parse(await response.json());
-    if (value === null) {
-      throw new Error("nothing usable in it");
-    }
-    return value;
-  } catch (error) {
-    console.error(`Reading NOAA's ${path} failed:`, error);
-    return null;
-  }
 }
 
 /** The latest daily 10.7 cm solar flux: { sfu, time } (time measured), or null. */

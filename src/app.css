@@ -13,6 +13,12 @@
   --accent-ink: #1a1203;
   --live: #34d399;
   --error: #f87171;
+  /* The WSPR band rows' steps, lighter the more often a path was heard: one
+     hue, lightness rising step by step, the darkest still 2.3:1 against
+     --surface-2 and 2.5:1 against --surface (checked 2026-12-01). */
+  --band-step-1: #1757ac;
+  --band-step-2: #338ced;
+  --band-step-3: #9dc8f7;
   --map-ocean: #b7d0e8; /* MAP_COLORS.ocean, fills the map's space before the first draw */
   --radius: 10px;
   --page-max: 1680px;
@@ -661,6 +667,26 @@ input:focus-visible,
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+
+/* The nine WSPR band rows, added by bestTimesPanel.js: slimmer. */
+.timeline-track.band-track {
+  height: 10px;
+  font-size: 0.62rem;
+  line-height: 10px;
+}
+
+/* Band rows with no counts to draw: outlined, not filled, since the bare
+   track is the key's "Not heard". */
+.timeline-track.band-track.is-empty {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+}
+
+/* The band rows' key, under the timeline. */
+.band-key {
+  margin-top: 10px;
+  font-size: 0.78rem;
 }
 
 /* Laid over the tracks to take the pointer and hold the grid lines and the

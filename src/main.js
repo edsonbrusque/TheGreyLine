@@ -1,8 +1,8 @@
 /**
  * App orchestration: owns the state (time, live mode, home, target, pins,
- * HamQTH key, view, picking, space weather), wires the maps and the panels,
- * reads NOAA's data while it is seen, and keeps the URL in step with the
- * time shown.
+ * HamQTH key, view, picking, space weather, band evidence), wires the maps
+ * and the panels, reads NOAA's data and wspr.live's while the page is seen,
+ * and keeps the URL in step with the time shown.
  */
 
 import "./app.css";
@@ -12,6 +12,13 @@ import { sunTimes } from "./astro/sunTimes.js";
 import { bestTimes } from "./astro/bestTimes.js";
 import { pathsBetween } from "./geo/greatCircle.js";
 import { fetchConditions, REFRESH_MINUTES } from "./conditions/swpc.js";
+import {
+  BANDS_REFRESH_MS,
+  BANDS_RETRY_MS,
+  fetchBandCounts,
+  wsprAreas,
+  wsprDescribesDay,
+} from "./conditions/wspr.js";
 import { mergePins, nextSelectedCall } from "./pins/pins.js";
 import { floorToMinute, formatIsoParam, MS_PER_MINUTE, parseIsoParam } from "./time/timeParams.js";
 import { loadTimeZones, timeZoneAt } from "./time/timeZone.js";
@@ -43,6 +50,9 @@ import {
 // data is read again once it is REFRESH_MINUTES old.
 const CLOCK_CHECK_MS = 10_000;
 const CONDITIONS_REFRESH_MS = REFRESH_MINUTES * MS_PER_MINUTE;
+// A pair is asked of wspr.live only once home and the target have stayed on
+// it a moment, not for every target passed on the way.
+const BANDS_SETTLE_MS = 1000;
 // The URL is updated once the time stops changing, not on every slider
 // step: browsers throttle (or reject) rapid history.replaceState calls.
 const URL_SYNC_DELAY_MS = 300;
@@ -67,8 +77,15 @@ const state = {
   worldError: false, // the coastlines failed to load
   scene: null, // what render() derived from the time: subsolar, sublunar, phase
   conditions: null, // NOAA's space weather from fetchConditions(), once read
+  // wspr.live's band counts by pair of areas (wsprAreas' key), kept for the
+  // visit: fetchBandCounts' { readAt, bands }
+  bandReadings: new Map(),
 };
 let readingConditions = false;
+const readingBands = new Set(); // keys of the pairs being read
+let settlingBandsKey = null; // the pair waiting BANDS_SETTLE_MS to be read
+let settleBandsTimer = null;
+let shownBands = null; // what render() last gave the band rows (bandRows')
 
 const mapCallbacks = {
   onPointer: (position) => {
@@ -210,6 +227,7 @@ const bestTimesPanel = createBestTimesPanel(
     shortPathTrack: $("#shortPathTrack"),
     longPathTrack: $("#longPathTrack"),
     kpTrack: $("#kpTrack"),
+    bandKey: $("#bandKey"),
     overlay: $("#timelineOverlay"),
     grid: $("#timelineGrid"),
     marker: $("#timelineMarker"),
@@ -278,10 +296,16 @@ function setTime(date, live) {
 }
 
 // The space weather shows the present, so its Kp moves on with the clock
-// even while the page shows another time and nothing redraws it.
+// even while the page shows another time and nothing redraws it. So can the
+// band rows: a day shown leaves WSPR's last week at midnight UTC.
 function checkClock() {
   refreshLiveTime();
   refreshConditions();
+  const bands = bandRows(currentTarget());
+  refreshBands(bands.areas);
+  if (bands.reason !== shownBands?.reason || bands.counts !== shownBands?.counts) {
+    scheduleRender();
+  }
   spaceWeatherPanel.show(state.conditions, new Date());
 }
 
@@ -300,8 +324,7 @@ function refreshLiveTime() {
 // old (a reading that failed included), or when the clock was set back
 // past the last reading. fetchConditions never rejects.
 function refreshConditions() {
-  const age = state.conditions ? Date.now() - state.conditions.readAt : Infinity;
-  const fresh = age >= 0 && age < CONDITIONS_REFRESH_MS;
+  const fresh = state.conditions && isFresh(state.conditions.readAt, CONDITIONS_REFRESH_MS);
   if (readingConditions || document.visibilityState !== "visible" || fresh) {
     return;
   }
@@ -309,6 +332,80 @@ function refreshConditions() {
   fetchConditions(state.conditions).then((conditions) => {
     readingConditions = false;
     state.conditions = conditions;
+    scheduleRender();
+  });
+}
+
+// Whether a reading made at `readAt` is under `maxAgeMs` old. One from
+// after now, the clock having been set back past it, is not.
+function isFresh(readAt, maxAgeMs) {
+  const age = Date.now() - readAt;
+  return age >= 0 && age < maxAgeMs;
+}
+
+/**
+ * What the Best times card's band rows show for home and `target`: { counts }
+ * from wspr.live, or { reason } why not: "same-square" (given too with no
+ * home or target, when the card is hidden), "other-date" (WSPR's last week
+ * does not describe the day shown), "reading" or "failed". `areas`
+ * (wsprAreas') is there whenever the rows want counts, so they get read.
+ */
+function bandRows(target) {
+  const areas = state.home && target ? wsprAreas(state.home, target) : null;
+  if (!areas) {
+    return { reason: "same-square" };
+  }
+  if (!wsprDescribesDay(state.time, new Date())) {
+    return { reason: "other-date" };
+  }
+  const reading = state.bandReadings.get(areas.key);
+  if (reading?.bands) {
+    return { areas, counts: reading.bands };
+  }
+  return { areas, reason: reading ? "failed" : "reading" };
+}
+
+// Reads the band counts for `areas` (bandRows', null when the rows want
+// none) while the page is seen: once the pair has stayed for
+// BANDS_SETTLE_MS, then again when its reading is BANDS_REFRESH_MS old
+// (BANDS_RETRY_MS with no counts yet). Another pair, or none, cancels the
+// wait.
+function refreshBands(areas) {
+  if (settlingBandsKey !== areas?.key) {
+    clearTimeout(settleBandsTimer);
+    settlingBandsKey = null;
+  }
+  if (
+    !areas ||
+    areas.key === settlingBandsKey ||
+    readingBands.has(areas.key) ||
+    document.visibilityState !== "visible"
+  ) {
+    return;
+  }
+  const reading = state.bandReadings.get(areas.key);
+  const maxAgeMs = reading?.bands ? BANDS_REFRESH_MS : BANDS_RETRY_MS;
+  if (reading && isFresh(reading.readAt, maxAgeMs)) {
+    return;
+  }
+  settlingBandsKey = areas.key;
+  settleBandsTimer = setTimeout(() => {
+    settlingBandsKey = null;
+    // A page hidden meanwhile is read once it is seen again (checkClock).
+    if (document.visibilityState === "visible") {
+      readBands(areas);
+    }
+  }, BANDS_SETTLE_MS);
+}
+
+// An answer is kept under its own pair, so one arriving after the target
+// changed shows only if that pair is shown again. fetchBandCounts never
+// rejects.
+function readBands(areas) {
+  readingBands.add(areas.key);
+  fetchBandCounts(areas, state.bandReadings.get(areas.key)).then((reading) => {
+    readingBands.delete(areas.key);
+    state.bandReadings.set(areas.key, reading);
     scheduleRender();
   });
 }
@@ -366,6 +463,11 @@ function setPins(pins) {
 // The selected pin, if any.
 function selectedPin() {
   return state.pins.find((pin) => pin.call === state.selectedCall) ?? null;
+}
+
+// The target: the selected pin, or a place picked on the map, or null.
+function currentTarget() {
+  return selectedPin() ?? state.target;
 }
 
 // Escape typed in a field belongs to that field (abandoning a typed locator
@@ -429,8 +531,11 @@ function render() {
   };
   state.scene = scene;
   const pin = selectedPin();
-  const target = pin ?? state.target; // the selected pin, or a place picked on the map
+  const target = currentTarget();
   const paths = state.home && target ? pathsBetween(state.home, target) : null;
+  const bands = bandRows(target);
+  shownBands = bands;
+  refreshBands(bands.areas);
   showMap({
     subsolar: scene.subsolar,
     sublunar: scene.sublunar,
@@ -466,6 +571,7 @@ function render() {
     time: state.time,
     bestTimes: state.home && target && bestTimes(state.home, target, state.time),
     conditions: state.conditions,
+    bands,
   });
   showSky($("#skyDetails"), scene);
   spaceWeatherPanel.show(state.conditions, new Date());

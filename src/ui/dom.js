@@ -25,6 +25,23 @@ export function showFieldMessage(message, text, isError) {
   message.classList.toggle("is-error", isError);
 }
 
+/** A legend entry (.legend li): `icon`, a node, then `label`. */
+export function legendItem(icon, label) {
+  const item = document.createElement("li");
+  const text = document.createElement("span");
+  text.textContent = label;
+  item.append(icon, text);
+  return item;
+}
+
+/** A legend swatch filled with `background`, any CSS background. */
+export function legendSwatch(background) {
+  const swatch = document.createElement("span");
+  swatch.className = "legend-swatch";
+  swatch.style.background = background;
+  return swatch;
+}
+
 /** Replaces the contents of a <dl> with [term, value] rows; a value is text or a node. */
 export function fillDefinitionList(list, rows) {
   list.replaceChildren(

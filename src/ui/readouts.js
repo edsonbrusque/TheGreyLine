@@ -18,7 +18,13 @@ import {
   drawPinSample,
   drawApproximatePinSample,
 } from "../map/markers.js";
-import { fillDefinitionList, fillTableRows, onPixelRatioChange } from "./dom.js";
+import {
+  fillDefinitionList,
+  fillTableRows,
+  legendItem,
+  legendSwatch,
+  onPixelRatioChange,
+} from "./dom.js";
 import { utcDaysBetween } from "../time/timeParams.js";
 import {
   formatBearing,
@@ -45,10 +51,7 @@ export function createLegend(list) {
 function fillLegend(list) {
   list.replaceChildren();
   for (const band of BANDS) {
-    const swatch = document.createElement("span");
-    swatch.className = "legend-swatch";
-    swatch.style.background = bandSwatchColor(band.key);
-    list.append(legendItem(swatch, band.name));
+    list.append(legendItem(legendSwatch(bandSwatchColor(band.key)), band.name));
   }
   const symbols = [
     [drawSun, "Sun overhead"],
@@ -63,14 +66,6 @@ function fillLegend(list) {
   for (const [draw, label] of symbols) {
     list.append(legendItem(symbolIcon(draw), label));
   }
-}
-
-function legendItem(icon, label) {
-  const item = document.createElement("li");
-  const text = document.createElement("span");
-  text.textContent = label;
-  item.append(icon, text);
-  return item;
 }
 
 function symbolIcon(draw) {

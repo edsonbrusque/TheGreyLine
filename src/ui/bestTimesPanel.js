@@ -1,16 +1,25 @@
 /**
  * Best times card: a timeline of the day, twilight and night at home and at
- * the target, the greyline windows they share, how dark each path is and
- * NOAA's Kp, with a readout of the minute under the pointer (or the time
- * shown).
+ * the target, the greyline windows they share, how dark each path is,
+ * NOAA's Kp and how often WSPR heard the path on each band, with a readout
+ * of the minute under the pointer (or the time shown).
  */
 
 import { greylineWindowFrom, SEARCH_DAYS } from "../astro/bestTimes.js";
 import { BANDS, GREYLINE_BAND_KEY } from "../astro/twilight.js";
 import { HF_EFFECTS, MAX_LEVEL, stormEffectOnPath } from "../conditions/scales.js";
 import { kpAt } from "../conditions/swpc.js";
+import {
+  bandStep,
+  countsAt,
+  countsOverSpan,
+  MAX_RADIUS_KM,
+  WSPR_BANDS,
+  WSPR_DAYS,
+} from "../conditions/wspr.js";
 import { bandSwatchColor, darknessSwatchColor } from "../map/palette.js";
 import { floorToMinute, MS_PER_DAY, MS_PER_HOUR, MS_PER_MINUTE } from "../time/timeParams.js";
+import { legendItem, legendSwatch } from "./dom.js";
 import { formatKp, formatUtcDayMonth, formatUtcShort, formatUtcTime } from "./format.js";
 
 const HINT_NO_HOME = "Set home, then click the map or a pin for the best times to work it.";
@@ -30,36 +39,68 @@ const KP_STORM_COLORS = ["var(--accent)", "var(--error)"];
 const KP_MEASURED_PERCENT = 75;
 const KP_PREDICTED_PERCENT = 50;
 const PATHS = ["short", "long"];
-// Rules of thumb for a path all dark or all sunlit; a mixed one gets none.
-const DARK_PATH_BANDS = "160–40 m";
-const SUNLIT_PATH_BANDS = "20–10 m";
+// Band rows, by bandStep: the bare track where the path was never heard,
+// then the --band-step colours, lighter the more often it was; a hatch
+// where too few stations were on the air to tell. The key's thirds are
+// bandStep's.
+const BAND_STEP_COLORS = [
+  "var(--surface-2)",
+  "var(--band-step-1)",
+  "var(--band-step-2)",
+  "var(--band-step-3)",
+];
+const BAND_HATCH =
+  "repeating-linear-gradient(135deg, var(--border-strong) 0 1px, transparent 1px 4px)";
+const BAND_KEY = [
+  [BAND_STEP_COLORS[0], "Not heard"],
+  [BAND_STEP_COLORS[1], "Heard on under ⅓ of the days tested"],
+  [BAND_STEP_COLORS[2], "⅓ to ⅔"],
+  [BAND_STEP_COLORS[3], "⅔ or more"],
+  [BAND_HATCH, "Too few stations to tell"],
+];
+// Why the band rows are empty, by main.js's reason, shown in the first.
+const NO_BANDS = {
+  "same-square": "Home and the target share a grid square",
+  "other-date": `WSPR's last ${WSPR_DAYS} days do not describe this date`,
+  reading: "Reading wspr.live…",
+  failed: "wspr.live could not be read",
+};
 const GREYLINE_BAND_NAME = BANDS.find((band) => band.key === GREYLINE_BAND_KEY).name;
 const NOTE =
   `Greyline here is ${GREYLINE_BAND_NAME.toLowerCase()}, and a path is dark where the Sun ` +
-  `has set. Rules of thumb: a dark path favours ${DARK_PATH_BANDS}; a sunlit one favours ` +
-  `${SUNLIT_PATH_BANDS}, more so when solar flux is high. Kp is NOAA's, every 3 hours, ` +
-  `fainter where predicted. Geomagnetic storms show orange (G1) to red (G5), and from G2 ` +
-  `the readout gives NOAA's word on HF; at G2 only for a path reaching high geomagnetic ` +
-  `latitudes.`;
+  `has set. Kp is NOAA's, every 3 hours, fainter where predicted. Geomagnetic storms show ` +
+  `orange (G1) to red (G5), and from G2 the readout gives NOAA's word on HF; at G2 only for ` +
+  `a path reaching high geomagnetic latitudes. The band rows are WSPR spots from the last ` +
+  `${WSPR_DAYS} days, the same each day: for each half-hour, on how many of the days a ` +
+  `station near one end heard one near the other (within ${MAX_RADIUS_KM} km, less on short ` +
+  `paths), of the days a transmitter in one area was heard while a receiver in the other ` +
+  `was listening. WSPR decodes signals far below ` +
+  `the noise, often from a few watts, so a path heard there was open but not necessarily ` +
+  `workable on SSB; nor does WSPR say which way round the signal went.`;
 
 /**
  * `elements` holds the card's DOM nodes: hint, body (shown with a result),
  * axis, the tracks (homeTrack, targetTrack, targetLabel, greylineTrack,
- * shortPathTrack, longPathTrack, kpTrack), overlay (over the tracks, taking
- * the pointer) with its grid and marker, readout, previousButton,
- * nextButton, windowNotice and note. Callback: onSetTime(date).
+ * shortPathTrack, longPathTrack, kpTrack; the band rows are added after
+ * them), overlay (over the tracks, taking the pointer) with its grid and
+ * marker, bandKey (a .legend list), readout, previousButton, nextButton,
+ * windowNotice and note. Callback: onSetTime(date).
  */
 export function createBestTimesPanel(elements, { onSetTime }) {
   const { hint, body, overlay, marker, readout, previousButton, nextButton, windowNotice } =
     elements;
-  // What the card shows: { home, target, result, targetName, conditions }.
-  // The card is shown on every frame of a slider drag, so its tracks are
-  // rebuilt only when the result, the target's name or the conditions change.
+  // What the card shows: { home, target, result, targetName, conditions,
+  // bands }. The card is shown on every frame of a slider drag, so its
+  // tracks are rebuilt only when what they draw changes.
   let shown = null;
   let shownTime = null;
   let pointerX = null; // the pointer's clientX while it is over the tracks
+  const bandTracks = addBandRows(overlay);
 
   elements.note.textContent = NOTE;
+  elements.bandKey.replaceChildren(
+    ...BAND_KEY.map(([background, label]) => legendItem(legendSwatch(background), label)),
+  );
   previousButton.addEventListener("click", () => stepWindow(-1));
   nextButton.addEventListener("click", () => stepWindow(+1));
   // The overlay and the buttons are in the body, shown only with a result;
@@ -88,9 +129,9 @@ export function createBestTimesPanel(elements, { onSetTime }) {
   // The minute under the pointer, read again each time: a click can move
   // the span under a pointer that stays still.
   function showReadout() {
-    const { result, targetName, conditions } = shown;
+    const { result, targetName, conditions, bands } = shown;
     const time = pointerX === null ? shownTime : timeAt(pointerX);
-    readout.textContent = describeMinute(result, targetName, time, conditions?.kp);
+    readout.textContent = describeMinute(result, targetName, time, conditions?.kp, bands.counts);
   }
 
   // Shows the previous (-1) or next (+1) greyline window at its middle.
@@ -107,10 +148,12 @@ export function createBestTimesPanel(elements, { onSetTime }) {
     /**
      * Reflects home and the target ({ lat, lon } or null), the pin that is
      * the target (or null), the time shown, their best times (from
-     * bestTimes: null at home, or while either is missing) and the space
-     * weather (from fetchConditions, or null before it is first read).
+     * bestTimes: null at home, or while either is missing), the space
+     * weather (from fetchConditions, or null before it is first read) and
+     * what the band rows show: { counts } (parseBandCounts') or { reason }
+     * (a key of NO_BANDS).
      */
-    show({ home, target, pin, time, bestTimes, conditions }) {
+    show({ home, target, pin, time, bestTimes, conditions, bands }) {
       hint.textContent = cardHint(home, target, bestTimes);
       body.hidden = !bestTimes;
       if (!bestTimes) {
@@ -121,9 +164,14 @@ export function createBestTimesPanel(elements, { onSetTime }) {
       const targetName = pin ? pin.call : "Target";
       const changed = bestTimes !== shown?.result || targetName !== shown.targetName;
       const conditionsChanged = changed || conditions !== shown.conditions;
-      shown = { home, target, result: bestTimes, targetName, conditions };
+      const bandsChanged =
+        changed || bands.counts !== shown.bands.counts || bands.reason !== shown.bands.reason;
+      shown = { home, target, result: bestTimes, targetName, conditions, bands };
       if (changed) {
         fillCard(elements, bestTimes, targetName);
+      }
+      if (bandsChanged) {
+        fillBandTracks(bandTracks, bestTimes, bands);
       }
       if (conditionsChanged) {
         fillKpTrack(elements.kpTrack, bestTimes, conditions);
@@ -259,6 +307,44 @@ function kpColor({ gLevel, kind }) {
   return `color-mix(in srgb, ${base} ${percent}%, ${NO_COLOR})`;
 }
 
+// A label and a track for each of WSPR_BANDS, placed after the other rows:
+// the overlay, last in the timeline, covers however many rows come before
+// it. Returns the tracks.
+function addBandRows(overlay) {
+  return WSPR_BANDS.map(({ name }) => {
+    const label = document.createElement("span");
+    label.className = "timeline-label";
+    label.textContent = name;
+    const track = document.createElement("div");
+    track.className = "timeline-track band-track";
+    overlay.before(label, track);
+    return track;
+  });
+}
+
+// The band rows over the span: `counts`, the same each day, or in the first
+// row the `reason` there are none.
+function fillBandTracks(tracks, result, { counts, reason }) {
+  const spans = counts && countsOverSpan(counts, result.start, result.end);
+  WSPR_BANDS.forEach(({ code }, index) => {
+    const track = tracks[index];
+    track.textContent = index === 0 && reason ? NO_BANDS[reason] : "";
+    track.style.background = spans ? bandBackground(result, spans[code]) : "";
+    // Rows with no counts are outlined: a bare track is the key's "Not heard".
+    track.classList.toggle("is-empty", !spans);
+  });
+}
+
+// A band row's half-hours, each in its step's colour, with the hatch
+// showing through where too few stations were on the air.
+function bandBackground(result, spans) {
+  const stops = spans.map(({ start, end, ...count }) => {
+    const step = bandStep(count);
+    return { color: step === null ? NO_COLOR : BAND_STEP_COLORS[step], start, end };
+  });
+  return `${gradient(result, stops)}, ${BAND_HATCH}`;
+}
+
 // Stops in time order, with the span's gaps around them filled with NO_COLOR.
 function withGaps(result, stops) {
   const filled = [];
@@ -302,9 +388,10 @@ function percentAt({ start, end }, date) {
 }
 
 // "1 Dec 21:40 UTC · Home: Civil twilight · W1AW: Day · Short path all dark
-// (160–40 m) · Long path 30% dark · Kp 1.33"; in a greyline window, that
-// window instead of each end's band. `kpSlots` are parseKp's, if any.
-function describeMinute(result, targetName, time, kpSlots) {
+// · Long path 30% dark · Kp 1.33 · WSPR days heard: 160 m 6/7"; in a
+// greyline window, that window instead of each end's band. `kpSlots` are
+// parseKp's, `bandCounts` the counts the band rows draw, if any.
+function describeMinute(result, targetName, time, kpSlots, bandCounts) {
   const parts = [formatUtcShort(time)];
   const span = result.windows.find((entry) => time >= entry.start && time < entry.end);
   if (span) {
@@ -323,7 +410,28 @@ function describeMinute(result, targetName, time, kpSlots) {
   if (kpSlot) {
     parts.push(describeKp(kpSlot, result.reach));
   }
+  if (bandCounts) {
+    parts.push(describeBands(bandCounts, time));
+  }
   return parts.join(" · ");
+}
+
+// "WSPR days heard: 40 m 6/7, 30 m 7/7": each band heard in the half-hour
+// holding `time`, on how many of the days it was tested; or that none was,
+// or that too few stations were on the air on any band to tell.
+function describeBands(bandCounts, time) {
+  const atTime = countsAt(bandCounts, time);
+  const counts = WSPR_BANDS.map(({ code, name }) => ({ name, ...atTime[code] }));
+  const testedEnough = counts.filter((count) => bandStep(count) !== null);
+  if (!testedEnough.length) {
+    return "WSPR: too few stations";
+  }
+  const heardBands = testedEnough.filter((count) => count.heard > 0);
+  if (!heardBands.length) {
+    return "WSPR: nothing heard";
+  }
+  const listed = heardBands.map((count) => `${count.name} ${count.heard}/${count.tested}`);
+  return `WSPR days heard: ${listed.join(", ")}`;
 }
 
 // "Kp 2.33", "Kp 4.67, predicted (G1)", "Kp 7.00 (G3): HF radio may be
@@ -362,10 +470,10 @@ function bandAt(intervals, time) {
 
 function describeDarkness(share) {
   if (share === 1) {
-    return `all dark (${DARK_PATH_BANDS})`;
+    return "all dark";
   }
   if (share === 0) {
-    return `all sunlit (${SUNLIT_PATH_BANDS})`;
+    return "all sunlit";
   }
   // Kept off 0% and 100%, which would read as all sunlit or all dark.
   const percent = Math.min(99, Math.max(1, Math.round(share * 100)));

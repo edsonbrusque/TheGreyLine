@@ -31,9 +31,14 @@ export function stubStorage() {
   return items;
 }
 
-/** Replaces fetch with one answering every request with `status` and `body` as JSON; returns it. */
+/**
+ * Replaces fetch with one answering every request with `status` and `body`,
+ * as text when it is a string and as JSON otherwise; returns it.
+ */
 export function stubFetch(status, body) {
-  const fetch = vi.fn(async () => Response.json(body, { status }));
+  const fetch = vi.fn(async () =>
+    typeof body === "string" ? new Response(body, { status }) : Response.json(body, { status }),
+  );
   vi.stubGlobal("fetch", fetch);
   return fetch;
 }

@@ -2,6 +2,27 @@
 
 Engineering narrative of shipped work, newest first. One entry per commit.
 
+## 2026-12-02 00:33 UTC — Band rows from WSPR spots on the best-times timeline
+
+The best-times card's band hints were rules of thumb from path darkness. Nine rows, 160 to 10 m, now show how often WSPR spots joined home's and the target's areas over the last 7 days, read from wspr.live, a ClickHouse copy of WSPRnet's database. What is counted is set out at `wsprQuery()`, the areas and what reaches wspr.live at `wsprAreas()`, and wspr.live's access and terms at the top of `wspr.js`. A half-hour heard on a single day keeps its colour on purpose: some such spots are stray decodes, but some are short real openings.
+
+Measured on 2026-12-01, a 7-day query read about 47 million rows. Its server time with and without the cut by latitude is noted at `inArea()`; a cut by longitude as well made no clear difference. From this desktop one reading took 3.2 s in Node. In the browser the rows filled 2.7 s after a pin was picked, 1 s of that being the wait for the pair to settle. Balloon telemetry made W1AW–Tokyo look open on 20 m around the clock: QA2VGC's locator moved across Japan from spot to spot. `BALLOON_CALL` now drops such callsigns.
+
+On real pairs, with 1000 km circles over 7 days, W1AW–London, Rio–London, Nairobi–London, Sydney–London and W1AW–Rio gave crisp patterns. W1AW–Tokyo and Johannesburg–W1AW were partial, and Buenos Aires–Tokyo was mostly untestable. Half-hours show the greyline. W1AW–London on 160 m was heard on 6–7 of 7 days from the 21:30 UTC slot through the 08:00 one; W1AW's sunset was at 21:21 and London's sunrise at 07:43 (astronomy-engine).
+
+The alternatives tested the same day lost:
+- **KC2G's planner** (`prop.kc2g.com/hfprop/planner_table`) answers browsers but is undocumented and returns 25 KB of HTML (0.58 s). On four pairs its predicted reliability agreed with WSPR within an hour or two on 40–10 m. It had 160 m closed every night on W1AW–London, which WSPR heard on 6–7 nights of 7, and it missed 20 and 30 m at night on long paths.
+- **NOAA's D-RAP** (2.4 KB) peaked at 2.0 MHz on a quiet day, so it adds nothing to NOAA's R scale.
+- **MINIMUF** was not built: it gives only a maximum usable frequency, so it cannot show the low bands closing.
+
+When a pair is read, and read again, is set out at `refreshBands()` in `main.js`. NOAA's reader and wspr.live's now share `fetchParsed`. The rows were checked in the browser, against wspr.live itself and with it replaced through route interception:
+- wspr.live blocked;
+- a slow answer arriving after the target changed;
+- a return to a pair already read;
+- a far date;
+- 375 px;
+- the hourly re-read, under a fake clock.
+
 ## 2026-12-01 21:38 UTC — Space weather from NOAA, and Kp on the best-times timeline
 
 The page reads four of NOAA SWPC's JSON files: the latest noon flux, Kp every 3 hours (observed, estimated and predicted, with NOAA's own G level), the current R, S and G levels, and the X-ray class. All answer any origin (curl, 2026-12-01, along with twelve other SWPC products) and come to about 1.2 KB per reading. They are read on load and again once 15 minutes old, only while the page is visible; each file stands alone, and one that fails keeps its last value for up to an hour, past which an old flare or storm level would read as now. A failed reading counts as a reading, so NOAA is not retried in a loop. NOAA's pages are public domain, used without implying its endorsement (the NWS disclaimer SWPC links to).
