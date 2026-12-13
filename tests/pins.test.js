@@ -7,11 +7,13 @@ import { afterEach, describe, test, expect, vi } from "vitest";
 import { baseCall, locationPart, normalizeCallsign } from "../src/pins/callsign.js";
 import { entityForCallsign, parseCountryFile } from "../src/pins/countryFile.js";
 import {
+  makeLocatorPin,
   makePin,
   mergePins,
   nextSelectedCall,
   parsePinInput,
   parsePinsFile,
+  pickedPinText,
   pinToAdd,
   pinsFileText,
   resolvePinInput,
@@ -19,7 +21,7 @@ import {
 } from "../src/pins/pins.js";
 import { loadPins, savePins } from "../src/storage.js";
 import { COUNTRY_FILE_TEXT } from "../src/data/countryFileData.js";
-import { pin, stubStorage } from "./helpers.js";
+import { HAMQTH_TEST_KEY, pin, stubStorage } from "./helpers.js";
 
 describe("callsigns", () => {
   test("upper-cases and checks a callsign", () => {
@@ -193,6 +195,62 @@ describe("typed pins", () => {
     expect((await resolvePinInput("W1AW/MM 10 -30")).pin.country).toBeNull();
     expect(await resolvePinInput("W1AW/MM")).toEqual({ error: "noCountry", call: "W1AW/MM" });
     expect(await resolvePinInput("not a call!")).toEqual({ error: "input" });
+  });
+});
+
+describe("locator pins", () => {
+  test("pins a locator alone at the centre of its cell, in the usual case", () => {
+    expect(makeLocatorPin("fn31")).toEqual(pin("FN31", 41.5, -73, { isLocator: true }));
+    expect(makeLocatorPin(" FN31PR ").call).toBe("FN31pr");
+    expect(makeLocatorPin("fn31pr41").call).toBe("FN31pr41");
+  });
+
+  test("leaves fields, callsigns and everything else alone", () => {
+    for (const other of ["FN", "W1AW", "JA1ABC", "TC29TC", "SN31", "FN31pz", "FN31 W1AW", "", null, 42]) {
+      expect(makeLocatorPin(other)).toBeNull();
+    }
+  });
+
+  test("no callsign in the bundled country file reads as a locator", () => {
+    const { exact } = parseCountryFile(COUNTRY_FILE_TEXT);
+    const calls = [...exact.keys()];
+    expect(calls.length).toBeGreaterThan(1000);
+    expect(calls.filter(makeLocatorPin)).toEqual([]);
+  });
+
+  test("a typed locator needs no lookup; a callsign with a position stays a callsign", async () => {
+    const onLookup = vi.fn();
+    const typed = await resolvePinInput("FN31pr", { hamqthKey: HAMQTH_TEST_KEY, onLookup });
+    expect(typed).toEqual({ pin: makeLocatorPin("FN31pr") });
+    expect(onLookup).not.toHaveBeenCalled();
+    // A special-event call with a locator's form.
+    const { pin: station } = await resolvePinInput("GB50AB IO91");
+    expect(station).toMatchObject({ call: "GB50AB", country: "England", isLocator: false });
+  });
+
+  test("a place picked on the map goes under the callsign typed, or its locator", async () => {
+    const place = { lat: 41.7148, lon: -72.7272 };
+    expect(pickedPinText("", place)).toBe("FN31pr");
+    expect(pickedPinText(" io91 ", place)).toBe("FN31pr"); // a locator typed: replaced
+    expect(pickedPinText(" w1aw ", place)).toBe("w1aw 41.715, -72.727");
+    expect(pickedPinText("W1AW IO91", place)).toBe("W1AW 41.715, -72.727");
+    // A callsign with a locator's form: kept, and pinned as a station there.
+    expect(pickedPinText("GB50AB", place)).toBe("GB50AB 41.715, -72.727");
+    const { pin: station } = await resolvePinInput(pickedPinText("GB50AB", place));
+    expect(station).toMatchObject({ call: "GB50AB", isLocator: false, approximate: false });
+    // Close to zero, where a plain number would read "1e-7".
+    const { pin: picked } = await resolvePinInput(pickedPinText("W1AW", { lat: -1e-7, lon: 1e-7 }));
+    expect(picked).toMatchObject({ call: "W1AW", approximate: false });
+    expect(picked.lat).toBeCloseTo(0, 3);
+    // Not a callsign: refused, as when typed.
+    expect(await resolvePinInput(pickedPinText("W1-AW", place))).toEqual({ error: "input" });
+  });
+
+  test("survives saving and export, its position read from the locator", () => {
+    const pins = [makeLocatorPin("FN31"), makeLocatorPin("FN31pr")];
+    expect(parsePinsFile(pinsFileText(pins))).toEqual({ pins, skipped: 0 });
+    expect(sanitizePins([{ call: "fn31", lat: 0, lon: 0, isLocator: true }]).pins).toEqual([pins[0]]);
+    expect(sanitizePins([{ call: "W1AW", lat: 0, lon: 0, isLocator: true }]).skipped).toBe(1);
   });
 });
 

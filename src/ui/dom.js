@@ -25,6 +25,29 @@ export function showFieldMessage(message, text, isError) {
   message.classList.toggle("is-error", isError);
 }
 
+/**
+ * Shows `texts` in a readout line (.pointer-readout), each in a span
+ * (.readout-part) that app.css sets beside the last or on a line of its
+ * own. Returns the spans.
+ */
+export function fillReadoutParts(readout, texts) {
+  const parts = texts.map((text) => {
+    const part = document.createElement("span");
+    part.className = "readout-part";
+    part.textContent = text;
+    return part;
+  });
+  readout.replaceChildren(...parts);
+  return parts;
+}
+
+/** Shows on a "Pick on map" button whether the next click on the map is for it. */
+export function showPickButton(button, isPicking) {
+  button.classList.toggle("is-active", isPicking);
+  button.setAttribute("aria-pressed", String(isPicking));
+  button.textContent = isPicking ? "Click the map…" : "Pick on map";
+}
+
 /** A legend entry (.legend li): `icon`, a node, then `label`. */
 export function legendItem(icon, label) {
   const item = document.createElement("li");

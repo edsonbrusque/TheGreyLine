@@ -2,6 +2,18 @@
 
 Engineering narrative of shipped work, newest first. One entry per commit.
 
+## 2026-12-13 13:48 UTC — The map and time in one box, a day-of-year slider, locator pins and messages for what needs a home
+
+The Time box joined the Map's, since they are the controls used together: the Live or Now button sits in the map's header, and the date and the time each have a field and a slider under the map. `--map-height` is the window less everything else in that box (`--map-others` in `app.css`, where the numbers are explained), so both sliders stay in the window. Measured 2026-12-13 in Chromium at 1.5 device pixels per CSS pixel, the sliders end at 930 px of a 1920×940 window, 608 of 1292×620 and 639 of 1366×650. By the same sum a 1366×630 window, where the map had stopped at its 360 px floor with the slider below the window, gets a 421 px map. The legend and the band key moved, with a new how-to, to one Legend and help box at the page's end; the user chose that over folding each in place.
+
+Texts that change length no longer move their neighbours. The header's date and local time keep the width of their longest text and shrink with the map where it is narrower (`.time-utc` in `app.css`, `reserveHeaderWidths()`); the pointer line and the best-times readout hold their heights (`.map-readout`, `.timeline-readout`). Those rules count characters, so they depend on what `describePointer()` and the header write.
+
+The date and time are plain text fields, not the browser's own (why is at `watchTypedField()`'s calls in `timeControls.js`): the user chose one form on every device over the calendar pop-up. The day slider took over the long moves, so the jump buttons went from twelve to six.
+
+A pin can be a locator with no station (`makeLocatorPin()`, which also says why locators and callsigns do not collide), and a pin's place can be picked on the map as home's can (`state.picking`). Pin labels go right or left of their dots or are left out, the selected pin's first (`placePinLabels()`).
+
+A button that cannot work yet stays pressable (`aria-disabled`, where `disabled` would swallow the click) and the map says why: Azimuthal before a home gave no feedback at all. The first visit's prompt to set home is one of those notices (`shownNotice()` in `main.js`); closing any of them closes it for good. On a phone the notices sit under the map: over it, an 87 px notice hid about half of a 155 px map (measured).
+
 ## 2026-12-02 00:33 UTC — Band rows from WSPR spots on the best-times timeline
 
 The best-times card's band hints were rules of thumb from path darkness. Nine rows, 160 to 10 m, now show how often WSPR spots joined home's and the target's areas over the last 7 days, read from wspr.live, a ClickHouse copy of WSPRnet's database. What is counted is set out at `wsprQuery()`, the areas and what reaches wspr.live at `wsprAreas()`, and wspr.live's access and terms at the top of `wspr.js`. A half-hour heard on a single day keeps its colour on purpose: some such spots are stray decodes, but some are short real openings.

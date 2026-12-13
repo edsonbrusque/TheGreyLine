@@ -1,6 +1,8 @@
 /**
- * Pins: stations kept by callsign. A pin is { call, lat, lon, country,
- * approximate, fromHamqth, qth }:
+ * Pins: stations kept by callsign, and places kept by locator. A pin is
+ * { call, lat, lon, country, approximate, fromHamqth, qth, isLocator }:
+ * - `isLocator` is true when the pin is a locator with no station: `call` is
+ *   then that locator ("FN31pr"), and the pin sits at the centre of its cell;
  * - `country` is the entity's name from the country file, or HamQTH's when
  *   the file has none (null when neither has one);
  * - `approximate` is true when the pin sits at that country's centre, with
@@ -10,15 +12,40 @@
  */
 
 import { isValidLatLon, normalizeLongitude, parsePosition } from "../geo/coords.js";
+import { latLonToLocator, locatorToLatLon } from "../geo/maidenhead.js";
 import { normalizeCallsign } from "./callsign.js";
 import { entityForCallsign, loadCountryFile } from "./countryFile.js";
 import { hamqthLookupCall, lookupStation, textOrNull } from "./hamqth.js";
 
 const PINS_FILE_FORMAT = "thegreyline-pins";
 const PINS_FILE_VERSION = 1;
+// The shortest locator pinned, a grid square: a field ("FN") is 20° by 10°.
+const MIN_LOCATOR_LENGTH = 4;
+// The one length at which a locator ends in letters, as a callsign does.
+const CALLSIGN_LIKE_LOCATOR_LENGTH = 6;
+// About 100 m: far finer than a click on the map, a pixel of which is 20 km or more.
+const PICKED_DECIMALS = 3;
 
 /**
- * Parses a typed pin: "W1AW", "W1AW FN31pr" or "W1AW 41.71, -72.73".
+ * The pin for a locator alone ("FN31", "fn31PR"), or null when `text` is not
+ * one. Callsigns end in a letter, so none has the form of a 4 or 8 character
+ * locator. A few special-event ones have that of a 6 character one (GB50AB):
+ * the locator wins, as it is far likelier, and such a station is pinned by
+ * typing its position after the callsign.
+ */
+export function makeLocatorPin(text) {
+  const locator = typeof text === "string" ? text.trim() : "";
+  const centre = locator.length >= MIN_LOCATOR_LENGTH ? locatorToLatLon(locator) : null;
+  if (!centre) {
+    return null;
+  }
+  // Read back from the centre, for the usual upper and lower case.
+  const call = latLonToLocator(centre.lat, centre.lon, locator.length / 2);
+  return { ...makePin(call, centre, null), isLocator: true };
+}
+
+/**
+ * Parses a typed station: "W1AW", "W1AW FN31pr" or "W1AW 41.71, -72.73".
  * Returns { call, position }, position null when none was typed, or null
  * when the text is not one of those.
  */
@@ -37,18 +64,44 @@ export function parsePinInput(text) {
 }
 
 /**
- * Turns typed text into a pin, looking its callsign up in the country file
- * and, given a HamQTH API key and no typed position, on HamQTH (see
+ * What to type for a pin at `position`, picked on the map, when the field
+ * holds `text`: its callsign with that position in place of any typed, or
+ * the position's locator when the field holds none or a locator alone. A
+ * locator that may be a callsign (GB50AB, see makeLocatorPin()) is taken for
+ * one here: a locator needs no place picked for it, and the callsign would
+ * otherwise be lost without a word. Text that starts with no callsign keeps
+ * its first word, so it is refused as typed text is.
+ */
+export function pickedPinText(text, { lat, lon }) {
+  const typed = text.trim();
+  const [first] = typed.split(/\s+/);
+  const isLocatorOnly =
+    makeLocatorPin(typed) !== null && typed.length !== CALLSIGN_LIKE_LOCATOR_LENGTH;
+  if (!first || isLocatorOnly) {
+    return latLonToLocator(lat, lon);
+  }
+  return `${first} ${lat.toFixed(PICKED_DECIMALS)}, ${lon.toFixed(PICKED_DECIMALS)}`;
+}
+
+/**
+ * Turns typed text into a pin: a locator alone as makeLocatorPin() does,
+ * anything else by looking its callsign up in the country file and, given
+ * a HamQTH API key and no typed position, on HamQTH (see
  * hamqthLookupCall()); `onLookup(lookupCall)` is called as that lookup
  * starts, with the callsign asked for (W1AW for W1AW/P).
  * Returns { pin }, or { error, call } where error is:
- * - "input": not a callsign with an optional position (call undefined);
+ * - "input": neither a locator nor a callsign with an optional position (call
+ *   undefined);
  * - "countryFile": the country file failed to load, and there is no position;
  * - "noCountry": there is no position, and the file has no country for the call.
  * With a position, a failed country file only leaves the country out. A
  * failed HamQTH lookup sets `lookupError` to an error of lookupStation().
  */
 export async function resolvePinInput(text, { hamqthKey = null, onLookup } = {}) {
+  const locatorPin = makeLocatorPin(text);
+  if (locatorPin) {
+    return { pin: locatorPin };
+  }
   const typed = parsePinInput(text);
   if (!typed) {
     return { error: "input" };
@@ -92,6 +145,7 @@ export function makePin(call, position, entity, station = null) {
     approximate: place === entity,
     fromHamqth: place === station,
     qth: station?.qth ?? null,
+    isLocator: false,
   };
 }
 
@@ -138,6 +192,10 @@ export function sanitizePins(values) {
 }
 
 function sanitizePin(value) {
+  // A locator is its own position, so nothing else of such a pin is read.
+  if (value?.isLocator === true) {
+    return makeLocatorPin(value.call);
+  }
   const call = normalizeCallsign(value?.call);
   if (!call || !isValidLatLon(value.lat, value.lon)) {
     return null;
@@ -151,6 +209,7 @@ function sanitizePin(value) {
     // Pins saved or exported before HamQTH lookups have neither.
     fromHamqth: value.fromHamqth === true,
     qth: textOrNull(value.qth),
+    isLocator: false,
   };
 }
 

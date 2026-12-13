@@ -20,6 +20,7 @@ import {
 } from "../map/markers.js";
 import {
   fillDefinitionList,
+  fillReadoutParts,
   fillTableRows,
   legendItem,
   legendSwatch,
@@ -110,22 +111,35 @@ export function placeRows(place, subsolar) {
 }
 
 /**
- * The pointer line under the map: "position · locator · Sun −3.2° · Civil
- * twilight", then, with a home, the short path to it: "243°, 16,215 km
- * (10,075 mi) from home".
+ * The pointer line under the map, in the three parts app.css sets on one,
+ * two or three lines: { place, sun, path }, as "position · locator", "Sun
+ * −3.2° · Civil twilight" and, with a home, the short path from it: "243°,
+ * 16,215 km (10,075 mi) from home" (null without one). app.css counts on
+ * their longest: 30, 34 and 37 characters.
  */
 export function describePointer(place, subsolar, home) {
   const facts = describePlace(place, subsolar);
-  const parts = [facts.position, facts.locator, `Sun ${facts.sunAltitude}`, facts.light];
-  if (home) {
-    const paths = pathsBetween(home, place);
-    parts.push(
-      paths
-        ? `${formatBearing(paths.short.bearingDeg)}, ${formatKm(paths.short.distanceKm)} (${formatMiles(paths.short.distanceKm)}) from home`
-        : "at home",
-    );
+  const paths = home && pathsBetween(home, place);
+  let path = null;
+  if (paths) {
+    const { bearingDeg, distanceKm } = paths.short;
+    path = `${formatBearing(bearingDeg)}, ${formatKm(distanceKm)} (${formatMiles(distanceKm)}) from home`;
+  } else if (home) {
+    path = "at home";
   }
-  return parts.join(" · ");
+  return {
+    place: `${facts.position} · ${facts.locator}`,
+    sun: `Sun ${facts.sunAltitude} · ${facts.light}`,
+    path,
+  };
+}
+
+/** Shows describePointer()'s parts in the pointer line, each a span for app.css to place. */
+export function fillPointerReadout(readout, { place, sun, path }) {
+  const parts = fillReadoutParts(readout, [place, sun, path].filter(Boolean));
+  if (path) {
+    parts.at(-1).classList.add("readout-path");
+  }
 }
 
 /**

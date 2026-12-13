@@ -4,7 +4,7 @@
  */
 
 import { parsePosition } from "../geo/coords.js";
-import { fillDefinitionList, showFieldMessage } from "./dom.js";
+import { fillDefinitionList, showFieldMessage, showPickButton } from "./dom.js";
 import { formatUtcDay } from "./format.js";
 import { fillSunTimesTable, placeRows } from "./readouts.js";
 
@@ -40,13 +40,11 @@ export function createHomePanel(elements, { onSetHome, onClearHome, onTogglePick
     showMessage,
     /**
      * Reflects home ({ lat, lon } or null), the time shown, the subsolar
-     * point, picking mode and home's sun times ({ localDate, rows } from
+     * point, whether home is being picked and home's sun times ({ localDate, rows } from
      * sunTimes, or null).
      */
     show({ home, time, subsolar, picking, sunTimes }) {
-      pickButton.classList.toggle("is-active", picking);
-      pickButton.setAttribute("aria-pressed", String(picking));
-      pickButton.textContent = picking ? "Click the map…" : "Pick on map";
+      showPickButton(pickButton, picking);
       clearButton.disabled = !home;
       sunTable.hidden = !home;
       if (!home) {

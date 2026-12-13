@@ -1,30 +1,39 @@
 /**
- * Pins panel: add stations by callsign, select one as the target, remove
- * them, and export or import the list as a JSON file.
+ * Pins panel: add stations by callsign and places by locator, typed or
+ * picked on the map, select one as the target, remove them, and export or
+ * import the list as a JSON file.
  */
 
 import { latLonToLocator } from "../geo/maidenhead.js";
 import { loadCountryFile } from "../pins/countryFile.js";
-import { parsePinsFile, pinToAdd, pinsFileText, resolvePinInput } from "../pins/pins.js";
-import { showFieldMessage } from "./dom.js";
+import {
+  parsePinsFile,
+  pickedPinText,
+  pinToAdd,
+  pinsFileText,
+  resolvePinInput,
+} from "../pins/pins.js";
+import { showFieldMessage, showPickButton } from "./dom.js";
 
 const INPUT_HELP =
-  "Enter a callsign, optionally followed by a locator (W1AW FN31pr) or latitude and longitude.";
+  "Enter a locator, or a callsign, optionally followed by its locator (W1AW FN31pr) or latitude and longitude.";
 const COUNTRY_FILE_ERROR =
   "The country list could not be loaded: add a locator, or reload the page to try again.";
 const NOT_A_PINS_FILE = "That file is not a pins file exported from The Grey Line.";
 const UNREADABLE_FILE = "That file could not be read.";
 const EXPORT_FILE_NAME = "thegreyline-pins.json";
+const OVERLAID_SCROLLBAR_CLASS = "has-overlaid-scrollbar";
 
 /**
- * `elements` holds the panel's DOM nodes: form, input, message, emptyHint,
- * list, exportButton, importButton and importInput (a hidden file input).
+ * `elements` holds the panel's DOM nodes: form, input, pickButton, message,
+ * emptyHint, list, exportButton, importButton and importInput (a hidden file
+ * input).
  * Callbacks: getHamqthKey() (the visitor's HamQTH API key, or null),
  * getPins() (the pins now, which the list shows only from the next frame),
  * getTarget() (what the target is now: the selected pin's callsign, a
  * picked place, or null), onAddPin(pin, select) (select: make it the
  * target), onKeyRefused() (HamQTH refused the key), onSelectPin(call),
- * onRemovePin(call), onImportPins(pins).
+ * onRemovePin(call), onImportPins(pins), onTogglePick().
  */
 export function createPinsPanel(
   elements,
@@ -37,10 +46,20 @@ export function createPinsPanel(
     onSelectPin,
     onRemovePin,
     onImportPins,
+    onTogglePick,
   },
 ) {
-  const { form, input, message, emptyHint, list, exportButton, importButton, importInput } =
-    elements;
+  const {
+    form,
+    input,
+    pickButton,
+    message,
+    emptyHint,
+    list,
+    exportButton,
+    importButton,
+    importInput,
+  } = elements;
   // What the list shows, to touch the DOM only when that changes: the panel
   // is shown on every frame of a slider drag, and rebuilding the list would
   // also move keyboard focus.
@@ -59,10 +78,25 @@ export function createPinsPanel(
   // been made by then.
   let selectedByPanel = { call: null, submissions: 0 };
 
-  form.addEventListener("submit", async (event) => {
+  form.addEventListener("submit", (event) => {
     event.preventDefault();
-    // The same text submitted again while HamQTH answers would ask it again;
-    // other text goes ahead, so a call typed meanwhile is not dropped.
+    submitInput();
+  });
+  pickButton.addEventListener("click", onTogglePick);
+  // Fetched while the callsign is being typed, so adding it need not wait.
+  input.addEventListener(
+    "focus",
+    () => loadCountryFile().catch((error) => console.error("Loading the country file failed:", error)),
+    { once: true },
+  );
+  exportButton.addEventListener("click", exportPins);
+  importButton.addEventListener("click", () => importInput.click());
+  importInput.addEventListener("change", importPins);
+
+  // Adds the pin the field's text describes. The same text submitted again
+  // while HamQTH answers would ask it again; other text goes ahead, so a call
+  // typed meanwhile is not dropped.
+  async function submitInput() {
     const submitted = input.value;
     if (pendingTexts.has(submitted)) {
       return;
@@ -74,16 +108,7 @@ export function createPinsPanel(
     } finally {
       pendingTexts.delete(submitted);
     }
-  });
-  // Fetched while the callsign is being typed, so adding it need not wait.
-  input.addEventListener(
-    "focus",
-    () => loadCountryFile().catch((error) => console.error("Loading the country file failed:", error)),
-    { once: true },
-  );
-  exportButton.addEventListener("click", exportPins);
-  importButton.addEventListener("click", () => importInput.click());
-  importInput.addEventListener("change", importPins);
+  }
 
   // `targetAtSubmit` is getTarget()'s answer when the text was submitted.
   async function addTypedPin(submitted, number, targetAtSubmit) {
@@ -184,7 +209,7 @@ export function createPinsPanel(
 
     const remove = document.createElement("button");
     remove.type = "button";
-    remove.className = "btn btn-small";
+    remove.className = "btn btn-small btn-icon";
     remove.textContent = "×";
     remove.title = `Remove ${pin.call}`;
     remove.setAttribute("aria-label", `Remove ${pin.call}`);
@@ -202,8 +227,20 @@ export function createPinsPanel(
 
   return {
     showMessage,
-    /** Reflects the pins (sorted, from pins.js) and the selected pin's callsign (or null). */
-    show({ pins, selectedCall }) {
+    /**
+     * Adds a pin at `position`, picked on the map (see pickedPinText), as if
+     * typed: text refused stays in the field to be corrected.
+     */
+    addPicked(position) {
+      input.value = pickedPinText(input.value, position);
+      submitInput();
+    },
+    /**
+     * Reflects the pins (sorted, from pins.js), the selected pin's callsign
+     * (or null) and whether a pin is being picked on the map.
+     */
+    show({ pins, selectedCall, picking }) {
+      showPickButton(pickButton, picking);
       if (pins === shownPins && selectedCall === shownSelectedCall) {
         return;
       }
@@ -214,6 +251,7 @@ export function createPinsPanel(
         shownPins = pins;
         selectButtons = new Map();
         list.replaceChildren(...pins.map(pinItem));
+        list.classList.toggle(OVERLAID_SCROLLBAR_CLASS, hasOverlaidScrollbar(list));
         emptyHint.hidden = pins.length > 0;
         exportButton.disabled = pins.length === 0;
         if (focusedRow >= 0) {
@@ -229,6 +267,15 @@ export function createPinsPanel(
       }
     },
   };
+}
+
+// Whether `list` scrolls under a scrollbar the browser draws over its
+// content, taking no width of its own (Windows 11, macOS, phones): such a
+// bar would cover the remove buttons at the list's edge, so app.css moves
+// the rows aside for it. A scrollbar with a track already has its own room.
+function hasOverlaidScrollbar(list) {
+  const scrolls = list.scrollHeight > list.clientHeight;
+  return scrolls && list.offsetWidth === list.clientWidth;
 }
 
 function errorMessage({ error, call }) {
@@ -257,8 +304,12 @@ function lookupMessage(lookupError, call) {
   }
 }
 
-// "FN31pr · United States", or "Centre of United States" for a pin at its country's centre.
+// "FN31pr · United States", or "Centre of United States" for a pin at its
+// country's centre. A locator's pin is named by where it is already.
 function describeWhere(pin) {
+  if (pin.isLocator) {
+    return "Locator";
+  }
   if (pin.approximate) {
     return `Centre of ${pin.country ?? "its country"}`;
   }

@@ -19,10 +19,12 @@ import {
 } from "../conditions/wspr.js";
 import { bandSwatchColor, darknessSwatchColor } from "../map/palette.js";
 import { floorToMinute, MS_PER_DAY, MS_PER_HOUR, MS_PER_MINUTE } from "../time/timeParams.js";
-import { legendItem, legendSwatch } from "./dom.js";
+import { fillReadoutParts, legendItem, legendSwatch } from "./dom.js";
 import { formatKp, formatUtcDayMonth, formatUtcShort, formatUtcTime } from "./format.js";
 
-const HINT_NO_HOME = "Set home, then click the map or a pin for the best times to work it.";
+// How to set a home is the map's to say, until the visitor closes that
+// (main.js): this only says what the card is for.
+const HINT_NO_HOME = "The best times to work a place, once home is set.";
 const HINT_NO_TARGET = "Click the map or a pin for the best times to work it.";
 const HINT_AT_HOME = "That is home: there is no path to time.";
 const NONE_BEFORE = `None in the ${SEARCH_DAYS} days before.`;
@@ -83,8 +85,9 @@ const NOTE =
  * axis, the tracks (homeTrack, targetTrack, targetLabel, greylineTrack,
  * shortPathTrack, longPathTrack, kpTrack; the band rows are added after
  * them), overlay (over the tracks, taking the pointer) with its grid and
- * marker, bandKey (a .legend list), readout, previousButton, nextButton,
- * windowNotice and note. Callback: onSetTime(date).
+ * marker, readout, previousButton, nextButton and windowNotice; and, kept
+ * in the page's help, bandKey (a .legend list) and note. Callback:
+ * onSetTime(date).
  */
 export function createBestTimesPanel(elements, { onSetTime }) {
   const { hint, body, overlay, marker, readout, previousButton, nextButton, windowNotice } =
@@ -95,6 +98,7 @@ export function createBestTimesPanel(elements, { onSetTime }) {
   let shown = null;
   let shownTime = null;
   let pointerX = null; // the pointer's clientX while it is over the tracks
+  let shownReadout = null; // what the readout says, its parts joined
   const bandTracks = addBandRows(overlay);
 
   elements.note.textContent = NOTE;
@@ -131,7 +135,14 @@ export function createBestTimesPanel(elements, { onSetTime }) {
   function showReadout() {
     const { result, targetName, conditions, bands } = shown;
     const time = pointerX === null ? shownTime : timeAt(pointerX);
-    readout.textContent = describeMinute(result, targetName, time, conditions?.kp, bands.counts);
+    const parts = describeMinute(result, targetName, time, conditions?.kp, bands.counts);
+    // The card is shown on every frame of a slider drag: the readout's
+    // spans are rebuilt only when what they say changes.
+    const text = parts.join("\n");
+    if (text !== shownReadout) {
+      shownReadout = text;
+      fillReadoutParts(readout, parts);
+    }
   }
 
   // Shows the previous (-1) or next (+1) greyline window at its middle.
@@ -387,15 +398,17 @@ function percentAt({ start, end }, date) {
   return Math.round(((date - start) / (end - start)) * 100_000) / 1000;
 }
 
-// "1 Dec 21:40 UTC · Home: Civil twilight · W1AW: Day · Short path all dark
-// · Long path 30% dark · Kp 1.33 · WSPR days heard: 160 m 6/7"; in a
-// greyline window, that window instead of each end's band. `kpSlots` are
-// parseKp's, `bandCounts` the counts the band rows draw, if any.
+// The readout's parts, which app.css sets in a row or a line each: "1 Dec
+// 21:40 UTC", "Home: Civil twilight", "W1AW: Day", "Short path all dark",
+// "Long path 30% dark", "Kp 1.33", "WSPR days heard: 160 m 6/7"; in a
+// greyline window, that window's two parts instead of each end's band, so
+// the count stays the same. `kpSlots` are parseKp's, `bandCounts` the
+// counts the band rows draw, if any.
 function describeMinute(result, targetName, time, kpSlots, bandCounts) {
   const parts = [formatUtcShort(time)];
   const span = result.windows.find((entry) => time >= entry.start && time < entry.end);
   if (span) {
-    parts.push(describeWindow(span, targetName));
+    parts.push(...describeWindow(span, targetName));
   } else {
     parts.push(
       `Home: ${bandAt(result.homeBands, time).name}`,
@@ -413,7 +426,7 @@ function describeMinute(result, targetName, time, kpSlots, bandCounts) {
   if (bandCounts) {
     parts.push(describeBands(bandCounts, time));
   }
-  return parts.join(" · ");
+  return parts;
 }
 
 // "WSPR days heard: 40 m 6/7, 30 m 7/7": each band heard in the half-hour
@@ -454,14 +467,14 @@ function describeKp(slot, reach) {
   return text;
 }
 
-// "Greyline at both 22:10–22:28 (18 min), home dusk, W1AW dusk"
+// "Greyline at both 22:10–22:28 (18 min)" and "Home dusk, W1AW dusk"
 function describeWindow(span, targetName) {
   const minutes = Math.round((span.end - span.start) / MS_PER_MINUTE);
-  return (
+  return [
     `Greyline at both ${formatUtcTime(span.start)}–${formatUtcTime(span.end)}` +
-    ` (${minutes ? `${minutes} min` : "under 1 min"}),` +
-    ` home ${span.homeTwilight}, ${targetName} ${span.targetTwilight}`
-  );
+      ` (${minutes ? `${minutes} min` : "under 1 min"})`,
+    `Home ${span.homeTwilight}, ${targetName} ${span.targetTwilight}`,
+  ];
 }
 
 function bandAt(intervals, time) {

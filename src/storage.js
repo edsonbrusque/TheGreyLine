@@ -11,6 +11,7 @@ const HOME_KEY = "thegreyline.home";
 const VIEW_KEY = "thegreyline.view";
 const PINS_KEY = "thegreyline.pins";
 const HAMQTH_KEY_ITEM = "thegreyline.hamqthKey"; // the storage item holding the HamQTH API key
+const START_PROMPT_KEY = "thegreyline.startPromptClosed";
 
 /** The saved home as { lat, lon }, or null. */
 export function loadHome() {
@@ -57,6 +58,16 @@ export function loadHamqthKey() {
 /** Saves (or, with null, forgets) the HamQTH API key. Returns false when the browser refuses storage. */
 export function saveHamqthKey(key) {
   return writeJson(HAMQTH_KEY_ITEM, key);
+}
+
+/** Whether the visitor closed the prompt to set home, on this visit or an earlier one. */
+export function loadStartPromptClosed() {
+  return readJson(START_PROMPT_KEY) === true;
+}
+
+/** Keeps that the visitor closed the prompt to set home. Returns false when the browser refuses storage. */
+export function saveStartPromptClosed() {
+  return writeJson(START_PROMPT_KEY, true);
 }
 
 function readJson(key) {

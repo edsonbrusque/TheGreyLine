@@ -10,7 +10,6 @@
   --text: #e6edf3;
   --muted: #8b9bb0;
   --accent: #f5a524;
-  --accent-ink: #1a1203;
   --live: #34d399;
   --error: #f87171;
   /* The WSPR band rows' steps, lighter the more often a path was heard: one
@@ -22,11 +21,14 @@
   --map-ocean: #b7d0e8; /* MAP_COLORS.ocean, fills the map's space before the first draw */
   --radius: 10px;
   --page-max: 1680px;
-  /* The tallest the map gets: the window less the header, the map card's
-     other rows (the legend on two lines) and the time strip down to its
-     slider, about 340 px at 1920x940 (measured), so the slider shows with
-     the map; never so short the map is no use. */
-  --map-height: max(360px, 100svh - 350px);
+  /* The tallest the map gets: the window less everything else down to the
+     sliders' scales (the page header, the map's own header and readout, the
+     date, time and sliders), so the sliders show with the map; never so
+     short the map is no use. This is with a line for each slider and two
+     for the map's header; a wide window needs less (with the sliders' one
+     line, below). */
+  --map-others: 287px;
+  --map-height: max(360px, 100svh - var(--map-others));
   --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --mono: ui-monospace, "Cascadia Mono", "SF Mono", Consolas, monospace;
   color-scheme: dark;
@@ -92,6 +94,18 @@ body {
   font-size: 0.92rem;
 }
 
+/* The way to the legend and help, at the page's end: on the right. */
+.help-button {
+  margin-left: auto;
+}
+
+/* On a phone, beside the name, with the tagline on a line under them. */
+@media (width < 700px) {
+  .tagline {
+    order: 1;
+  }
+}
+
 .footer {
   display: flex;
   justify-content: space-between;
@@ -152,11 +166,32 @@ body {
   border-radius: var(--radius);
 }
 
-/* Its sides are padded in to the world map's width where the height caps
-   it (a percentage padding is of the card's own width here, the grid
-   cell's), so the header, readout and legend line up with the map. */
+/* The map, then the time controls. */
 .map-card {
-  padding: 12px max(12px, (100% - 2 * var(--map-height)) / 2);
+  padding: 12px;
+}
+
+/* Its sides are padded in to the world map's width where the height caps
+   it (a percentage padding is of the card's inner width), so the header and
+   the readout line up with the map. */
+.map-area {
+  padding: 0 max(0px, (100% - 2 * var(--map-height)) / 2);
+  /* A container, so the header's texts and the pointer line can size and
+     lay themselves out by the map's width (cqi). */
+  container-type: inline-size;
+  /* A character's width in the monospaced fonts, of the font size: 0.55
+     (Consolas) to 0.60 (SF Mono, Roboto Mono; Cascadia Mono measured
+     0.586), taken a little over so text sized by it always fits. */
+  --mono-advance: 0.61;
+}
+
+/* Under the map, across the card's whole width, which the sliders need. */
+.time-controls {
+  /* 6 px under the pointer line, with its own 4 px: the two margins do not
+     merge, the map's area being a container. */
+  margin-top: 2px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
 }
 
 .panel {
@@ -197,38 +232,61 @@ body {
   gap: 4px 10px;
 }
 
+/* As wide as its longest text, "Wed, 30 Sep 2026 · 22:02 UTC" (--utc-chars
+   characters of one width), whatever the date: what follows it then never
+   moves, or wraps to another line, as the time changes. Nor does it wrap
+   itself: where the header is narrower than that, on a small phone, the
+   characters shrink to fit (--mono-advance is how wide one is, of its font
+   size). */
 .time-utc {
+  --utc-chars: 28;
+  min-width: calc(var(--utc-chars) * 1ch);
   font-family: var(--mono);
-  font-size: 1.15rem;
+  font-size: min(1.15rem, 100cqi / (var(--utc-chars) * var(--mono-advance)));
   font-weight: 600;
+  white-space: nowrap;
 }
 
+/* The local time does the same. Its longest text is "Local Wed 30 Sep 18:02
+   (UTC−4)" until main.js counts it for the browser's zone
+   (reserveHeaderWidths). */
 .time-local {
+  --local-chars: 30;
+  min-width: calc(var(--local-chars) * 1ch);
   color: var(--muted);
   font-family: var(--mono);
-  font-size: 0.9rem;
-}
-
-.live-badge {
-  display: inline-flex;
-  align-items: center;
+  font-size: min(0.9rem, 100cqi / (var(--local-chars) * var(--mono-advance)));
   white-space: nowrap;
-  padding: 2px 8px;
-  border: 1px solid var(--accent);
-  border-radius: 999px;
-  color: var(--accent);
-  font-size: 0.72rem;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
 }
 
-.live-badge.is-live {
+/* On a phone the header is three set lines: the date and time; the Live or
+   Now button and the view switch; the local time. The readout's parts
+   become the header's own, to be placed among the others. */
+@media (width < 700px) {
+  .time-readout {
+    display: contents;
+  }
+
+  .time-utc,
+  .time-local {
+    flex-basis: 100%;
+  }
+
+  .time-local {
+    order: 1;
+  }
+}
+
+/* One button for following the clock. It reads "Now", the way back to it,
+   in the accent's colour while a time is set (below, with .btn.is-active),
+   and "Live", with a pulsing dot, while the map follows it. timeControls.js
+   gives it the width of the wider of the two. */
+.btn.live-button.is-live {
   border-color: var(--live);
   color: var(--live);
 }
 
-.live-badge.is-live::before {
+.live-button.is-live::before {
   content: "";
   display: inline-block;
   width: 7px;
@@ -246,7 +304,7 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .live-badge.is-live::before {
+  .live-button.is-live::before {
     animation: none;
   }
 }
@@ -258,8 +316,56 @@ body {
 }
 
 .map-frame {
+  position: relative;
   overflow: hidden;
   border-radius: 6px;
+}
+
+/* A message over the top of the map: where to start, or why it could not
+   do what was asked. Over it, not above it, so the map does not move under
+   the pointer. Clicks pass through to the map, except on its buttons. */
+.map-notice {
+  position: absolute;
+  inset: 8px 8px auto;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.map-notice-box {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 10px;
+  margin: 0;
+  padding: 6px 8px 6px 12px;
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  background: var(--surface);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.4);
+  font-size: 0.85rem;
+  /* The message takes the clicks on it; the map, those beside it. */
+  pointer-events: auto;
+}
+
+/* On a phone the message would cover half of the small map: it goes under
+   the map there, moving what follows and not the map. The gap is the
+   message's, so none is left under the map without one. */
+@media (width < 700px) {
+  .map-notice {
+    position: static;
+  }
+
+  .map-notice-box {
+    margin-top: 6px;
+    box-shadow: none;
+  }
+
+  /* The frame's rounded corners are then the message's; the map keeps its own. */
+  .map-canvas {
+    border-radius: 6px;
+  }
 }
 
 /* mapView.js sizes each canvas's pixels to the box CSS gives it. */
@@ -287,11 +393,75 @@ body {
 }
 
 .pointer-readout {
-  min-height: 1.3em;
   margin: 8px 2px 4px;
   color: var(--muted);
   font-family: var(--mono);
   font-size: 0.86rem;
+}
+
+/* The pointer line under the map keeps one height whatever it says, so
+   nothing under it moves. Its readout has three parts of at most 30, 34
+   and 37 characters (the place, the Sun there, the path from home), three
+   more for each " · " between two: all on one line where the map is wide
+   enough, its characters shrinking to fit as the header's do; then the
+   path on a second line; on a phone, a line each. --readout-chars is the
+   longest line's count, and --readout-lines how many there are with every
+   part there: the path only with a home (main.js marks that). The 4 px
+   are the line's two side margins. */
+.map-readout {
+  --readout-chars: 107;
+  --readout-lines: 1;
+  min-height: calc(var(--readout-lines) * 1lh);
+  font-size: min(0.86rem, (100cqi - 4px) / (var(--readout-chars) * var(--mono-advance)));
+}
+
+.map-readout .readout-part {
+  white-space: nowrap;
+}
+
+.map-readout .readout-part + .readout-part::before {
+  content: "·";
+  margin: 0 1ch;
+}
+
+/* Narrower than this, one line's characters would be under 11 px. */
+@container (width < 720px) {
+  .map-readout {
+    --readout-chars: 67;
+  }
+
+  .map-readout.has-home {
+    --readout-lines: 2;
+  }
+
+  .map-readout .readout-path {
+    display: block;
+  }
+
+  .map-readout .readout-part.readout-path::before {
+    content: none;
+  }
+}
+
+/* A little narrower than this (566 px), the two lines' characters would
+   start to shrink. */
+@container (width < 580px) {
+  .map-readout {
+    --readout-chars: 37;
+    --readout-lines: 2;
+  }
+
+  .map-readout.has-home {
+    --readout-lines: 3;
+  }
+
+  .map-readout .readout-part {
+    display: block;
+  }
+
+  .map-readout .readout-part + .readout-part::before {
+    content: none;
+  }
 }
 
 .legend {
@@ -320,8 +490,6 @@ body {
 
 /* ---------- controls ---------- */
 
-input[type="date"],
-input[type="time"],
 input[type="text"],
 input[type="password"] {
   width: 100%;
@@ -332,6 +500,11 @@ input[type="password"] {
   color: var(--text);
   font: inherit;
   font-family: var(--mono);
+}
+
+/* Text that was entered and not understood (the date and time fields). */
+input[aria-invalid="true"] {
+  border-color: var(--error);
 }
 
 input:focus-visible,
@@ -359,8 +532,14 @@ input:focus-visible,
   background: var(--surface-hover);
 }
 
-.btn:disabled {
+/* Dimmed alike: a button that does nothing, and one that cannot do its job
+   yet (aria-disabled) but says why when pressed. */
+.btn:disabled,
+.btn[aria-disabled="true"] {
   opacity: 0.45;
+}
+
+.btn:disabled {
   cursor: default;
 }
 
@@ -369,32 +548,56 @@ input:focus-visible,
   font-size: 0.8rem;
 }
 
+/* A small button of one sign, such as "×": as wide as it is tall, 32 px,
+   where its sign alone would leave it 22 px to hit. */
+.btn-icon {
+  flex: none;
+  min-width: 2rem;
+}
+
 .btn.is-active,
-.btn-accent {
+.btn.live-button {
   border-color: var(--accent);
   color: var(--accent);
 }
 
-.btn-accent.is-active,
-.btn-accent.is-active:hover {
-  background: var(--accent);
-  color: var(--accent-ink);
-}
-
-.time-inputs {
+/* The date and time, each with its slider: on a phone the two fields side by
+   side, then the sliders. */
+.time-main {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
+  grid-template:
+    "date time"
+    "day day"
+    "clock clock" / minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0 8px;
 }
 
-.time-inputs label {
+.time-main label {
   display: grid;
   gap: 4px;
   color: var(--muted);
   font-size: 0.8rem;
 }
 
+.date-field {
+  grid-area: date;
+}
+
+.time-field {
+  grid-area: time;
+}
+
+.day-of-year {
+  grid-area: day;
+}
+
+.time-of-day {
+  grid-area: clock;
+}
+
+/* A block, so no line's spare height comes between it and its scale. */
 .time-slider {
+  display: block;
   width: 100%;
   margin: 14px 0 2px;
   accent-color: var(--accent);
@@ -407,6 +610,16 @@ input:focus-visible,
   color: var(--muted);
   font-family: var(--mono);
   font-size: 0.72rem;
+}
+
+/* Each month's name under the middle of its stretch of the slider. Twelve
+   equal columns: the months' true starts are at most two days off them. The
+   sides are half a thumb, which its centre never enters. */
+.month-scale {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  padding: 0 8px;
+  text-align: center;
 }
 
 .button-grid {
@@ -423,27 +636,68 @@ input:focus-visible,
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
-/* The time controls as a strip under the map: date and time beside the
-   slider, then the jumps beside the seasons; on a phone, one under another. */
+/* On the narrowest phones six across leave under 45 px each, which cuts
+   "−10 m" (47 px holds it, 42 does not: measured): the jumps back over the
+   jumps forward. */
+@media (width < 370px) {
+  .jumps {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* The time controls as a strip under the map: a line for the date and its
+   slider, one for the time and its, then the jumps beside the seasons, each
+   in two rows; on a phone, one under another. */
 @media (min-width: 700px) {
   .time-main {
-    display: grid;
-    grid-template-columns: 20rem minmax(0, 1fr);
-    gap: 24px;
+    --date-column: 11rem;
+    grid-template:
+      "date day"
+      "time clock" / var(--date-column) minmax(0, 1fr);
+    gap: 10px 16px;
+  }
+
+  /* The names beside the fields, in a column of one width, so the fields
+     line up. That leaves the date's field 7 rem, which holds "2026-09-08". */
+  .time-main label {
+    grid-template-columns: 3.75rem minmax(0, 1fr);
     align-items: center;
+    align-self: start;
+  }
+
+  /* A slider and its scale are one control, about as tall as the field
+     beside it and centred on it. */
+  .day-of-year,
+  .time-of-day {
+    align-self: center;
+  }
+
+  .time-slider {
+    margin-top: 0;
   }
 
   .time-buttons {
     display: grid;
-    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: 24px;
     align-items: start;
   }
+
+  /* The jumps back over the jumps forward. */
+  .jumps {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 
-@media (min-width: 1400px) {
+/* From here all ten buttons fit one row: a jump needs about 50 px and a
+   season about 90. */
+@media (min-width: 900px) {
+  .time-buttons {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  }
+
   .jumps {
-    grid-template-columns: repeat(12, minmax(0, 1fr));
+    grid-template-columns: repeat(6, minmax(0, 1fr));
   }
 
   .seasons {
@@ -451,16 +705,36 @@ input:focus-visible,
   }
 }
 
+/* Both on one line, so either slider is as near the map: from here each gets
+   over 400 px, more than a pixel a day. The time's field is narrower, for
+   "22:02"; the empty column doubles the gap between the two pairs. */
+@media (min-width: 1280px) {
+  .time-main {
+    grid-template:
+      "date day . time clock" / var(--date-column) minmax(0, 1fr) 0 8rem minmax(0, 1fr);
+  }
+
+  /* The sliders' one line is 45 px less under the map, and the header keeps
+     to one line: 199 px in all at 1920x940 (measured), with 10 to spare. */
+  :root {
+    --map-others: 209px;
+  }
+
+  /* The map's header needs up to 792 px for one line (758 measured, 34 more
+     for the longest time zone), and is as wide as the map, twice its
+     height: in a window this short (a map under 396 px tall) it takes a
+     second line, 34 px. */
+  @media (max-height: 604px) {
+    :root {
+      --map-others: 243px;
+    }
+  }
+}
+
 /* A text field with its submit button beside it. */
 .entry-form {
   display: flex;
   gap: 8px;
-}
-
-.home-actions {
-  display: flex;
-  gap: 8px;
-  margin-top: 8px;
 }
 
 .field-message {
@@ -517,6 +791,12 @@ input:focus-visible,
 
 .pin-list:empty {
   display: none;
+}
+
+/* Scrolling under a scrollbar drawn over the content (pinsPanel.js tells):
+   a strip beside the remove buttons for it, so it covers none. */
+.pin-list.has-overlaid-scrollbar {
+  padding-right: 12px;
 }
 
 .pin-item {
@@ -655,6 +935,55 @@ input:focus-visible,
   white-space: nowrap;
 }
 
+/* On a phone the labels take as little of the width as they can, leaving
+   it to the tracks: "Greyline", "Short path", and a long callsign cut. */
+@media (width < 700px) {
+  .label-more {
+    display: none;
+  }
+
+  .timeline-label {
+    max-width: 5rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+/* The readout under the tracks: its parts in a row, each kept whole where
+   the line breaks; on a phone, a line each. It is the card's last thing,
+   so its length moves nothing in the card, and it keeps at least its usual
+   height, two lines in a row or its seven parts on a phone, so the card
+   rarely changes height as the pointer moves along the tracks: only for
+   more bands heard by WSPR than fit a line. */
+.timeline-readout {
+  min-height: calc(2 * 1lh);
+}
+
+.timeline-readout .readout-part {
+  display: inline-block;
+}
+
+/* The dot between two parts follows the first, so that a second line
+   begins with a part, not a dot. */
+.timeline-readout .readout-part:not(:last-child)::after {
+  content: "·";
+  margin: 0 1ch;
+}
+
+@media (width < 700px) {
+  .timeline-readout {
+    min-height: calc(7 * 1lh);
+  }
+
+  .timeline-readout .readout-part {
+    display: block;
+  }
+
+  .timeline-readout .readout-part:not(:last-child)::after {
+    content: none;
+  }
+}
+
 .timeline-track {
   height: 14px;
   border-radius: 3px;
@@ -683,10 +1012,40 @@ input:focus-visible,
   box-shadow: inset 0 0 0 1px var(--border-strong);
 }
 
-/* The band rows' key, under the timeline. */
-.band-key {
-  margin-top: 10px;
-  font-size: 0.78rem;
+/* ---------- legend and help ---------- */
+
+/* The how-to, the map's legend, and the band rows' key and notes: one under
+   another, or side by side where each gets 300 px or more. */
+.help-columns {
+  display: grid;
+  gap: 16px 32px;
+}
+
+@media (min-width: 1000px) {
+  .help-columns {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.help-list {
+  display: grid;
+  gap: 6px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.help-list strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* A section a button scrolled to takes the focus, so the keyboard goes on
+   from there; it needs no ring of its own. */
+section[tabindex="-1"]:focus {
+  outline: none;
 }
 
 /* Laid over the tracks to take the pointer and hold the grid lines and the

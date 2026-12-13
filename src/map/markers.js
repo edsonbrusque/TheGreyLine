@@ -13,6 +13,7 @@ const SUN_RAY_OUTER = SUN_RAY_INNER + 4;
 const MOON_RADIUS = 6;
 const HOME_RADIUS = 5.5;
 const HOME_DOT_RADIUS = 1.8;
+const HOME_HALO_WIDTH = 4;
 // White halos keep symbols and paths visible on both the light day side and dark night side.
 const HALO_COLOR = "#ffffff";
 const TARGET_HALF_DIAGONAL = 6.5;
@@ -26,7 +27,8 @@ const PIN_COLOR = "#0e7490";
 const PIN_RADIUS = 3.5;
 const PIN_RING_WIDTH = 1.5;
 const PIN_HALO_WIDTH = 4;
-const PIN_LABEL_FONT = "600 11px system-ui, sans-serif";
+const PIN_LABEL_FONT_PX = 11;
+const PIN_LABEL_FONT = `600 ${PIN_LABEL_FONT_PX}px system-ui, sans-serif`;
 const LABEL_HALO_WIDTH = 3;
 // Clear of the target's diamond, which stands in for a selected pin's dot.
 const PIN_LABEL_OFFSET = TARGET_HALF_DIAGONAL + 3;
@@ -69,7 +71,7 @@ export function drawHome(ctx, x, y) {
   ctx.beginPath();
   ctx.arc(x, y, HOME_RADIUS, 0, 2 * Math.PI);
   ctx.strokeStyle = HALO_COLOR;
-  ctx.lineWidth = 4;
+  ctx.lineWidth = HOME_HALO_WIDTH;
   ctx.stroke();
   ctx.strokeStyle = "#dc2626";
   ctx.lineWidth = 2;
@@ -144,15 +146,41 @@ export function drawPin(ctx, x, y, approximate) {
   ctx.restore();
 }
 
-/** A pin's label ("W1AW", or "W1AW +2" for a dot shared by three pins), right of its dot. */
-export function drawPinLabel(ctx, x, y, text) {
+/**
+ * A pin's label ("W1AW", or "W1AW +2" for a dot shared by three pins), on
+ * the `side` of its dot that pinLabels.js chose: "right" or "left".
+ */
+export function drawPinLabel(ctx, x, y, text, side) {
   ctx.save();
   ctx.font = PIN_LABEL_FONT;
-  ctx.textAlign = "left";
+  ctx.textAlign = side === "left" ? "right" : "left";
   ctx.textBaseline = "middle";
-  fillTextWithHalo(ctx, text, x + PIN_LABEL_OFFSET, y, PIN_COLOR);
+  const offset = side === "left" ? -PIN_LABEL_OFFSET : PIN_LABEL_OFFSET;
+  fillTextWithHalo(ctx, text, x + offset, y, PIN_COLOR);
   ctx.restore();
 }
+
+/** How wide drawPinLabel() draws `text`, its halo not counted. */
+export function pinLabelWidth(ctx, text) {
+  ctx.save();
+  ctx.font = PIN_LABEL_FONT;
+  const { width } = ctx.measureText(text);
+  ctx.restore();
+  return width;
+}
+
+/**
+ * The symbols' sizes that placing the pins' labels needs (pinLabels.js): how
+ * far home, the target and a pin's dot each reach from their point, halo
+ * included, the gap from a dot's centre to its label, and a label's height.
+ */
+export const LABEL_LAYOUT = {
+  homeReach: HOME_RADIUS + HOME_HALO_WIDTH / 2,
+  targetReach: TARGET_HALF_DIAGONAL + TARGET_HALO_WIDTH / 2,
+  dotReach: PIN_RADIUS + PIN_HALO_WIDTH / 2,
+  offset: PIN_LABEL_OFFSET,
+  height: PIN_LABEL_FONT_PX + LABEL_HALO_WIDTH,
+};
 
 /**
  * Text in `color` over a light halo, so it reads on the night side too. The

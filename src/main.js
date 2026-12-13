@@ -1,7 +1,7 @@
 /**
  * App orchestration: owns the state (time, live mode, home, target, pins,
- * HamQTH key, view, picking, space weather, band evidence), wires the maps
- * and the panels, reads NOAA's data and wspr.live's while the page is seen,
+ * HamQTH key, view, picking, the map's notice, space weather, band
+ * evidence), wires the maps and the panels, reads NOAA's data and wspr.live's while the page is seen,
  * and keeps the URL in step with the time shown.
  */
 
@@ -31,17 +31,24 @@ import { createPinsPanel } from "./ui/pinsPanel.js";
 import { createHamqthSettings } from "./ui/hamqthSettings.js";
 import { createPathPanel } from "./ui/pathPanel.js";
 import { createBestTimesPanel } from "./ui/bestTimesPanel.js";
-import { createLegend, describePointer, showSky } from "./ui/readouts.js";
+import { createLegend, describePointer, fillPointerReadout, showSky } from "./ui/readouts.js";
 import { createSpaceWeatherPanel } from "./ui/spaceWeatherPanel.js";
-import { formatTimeInZone, formatUtcDay, formatUtcTime } from "./ui/format.js";
+import {
+  formatTimeInZone,
+  formatUtcDay,
+  formatUtcTime,
+  longestTimeInZoneLength,
+} from "./ui/format.js";
 import {
   loadHamqthKey,
   loadHome,
   loadPins,
+  loadStartPromptClosed,
   loadView,
   saveHamqthKey,
   saveHome,
   savePins,
+  saveStartPromptClosed,
   saveView,
 } from "./storage.js";
 
@@ -56,9 +63,21 @@ const BANDS_SETTLE_MS = 1000;
 // The URL is updated once the time stops changing, not on every slider
 // step: browsers throttle (or reject) rapid history.replaceState calls.
 const URL_SYNC_DELAY_MS = 300;
+const LOCAL_PREFIX = "Local ";
 const POINTER_HINT = "Point at the map for position, locator and Sun altitude.";
+// A screen with nothing to point with is tapped, and the place tapped stays
+// in the line (mapView.js).
+const TOUCH_HINT = "Tap the map for position, locator and Sun altitude.";
+const CANNOT_HOVER = matchMedia("(hover: none)");
 const WORLD_LOAD_ERROR = "Coastlines could not be loaded; reload the page to try again.";
-const VIEW_NEEDS_HOME = "Set home first: this view is centred on it.";
+// What the map says while there is no home: where to start, until the
+// visitor closes that; or why it could not do what was just asked of it
+// (state.notice names which).
+const NOTICES = {
+  start: "Set home, your station's place, to see paths and best times.",
+  view: "The azimuthal view is centred on home, so it shows once home is set.",
+  paths: "Paths start at home: set home first.",
+};
 
 const $ = (selector) => document.querySelector(selector);
 
@@ -72,7 +91,9 @@ const state = {
   selectedCall: null, // the pin that is the target instead, if any
   hamqthKey: loadHamqthKey(), // the visitor's HamQTH API key, or null
   view: "world", // the chosen view; one centred on home shows only with a home
-  picking: false,
+  picking: null, // what the next click on the map sets: "home", "pin" or null
+  notice: null, // the key in NOTICES of what the map just could not do, if anything
+  startPromptClosed: loadStartPromptClosed(), // the visitor closed the prompt to set home
   pointer: null, // map position under the pointer, if any
   worldError: false, // the coastlines failed to load
   scene: null, // what render() derived from the time: subsolar, sublunar, phase
@@ -86,6 +107,8 @@ const readingBands = new Set(); // keys of the pairs being read
 let settlingBandsKey = null; // the pair waiting BANDS_SETTLE_MS to be read
 let settleBandsTimer = null;
 let shownBands = null; // what render() last gave the band rows (bandRows')
+let noticeOnMap = null; // the key in NOTICES of the notice the page shows, if any
+let localTimeYear = null; // the year the local time's width is reserved for
 
 const mapCallbacks = {
   onPointer: (position) => {
@@ -93,13 +116,20 @@ const mapCallbacks = {
     showPointer();
   },
   onSelect: (position, pinsHere) => {
-    if (state.picking) {
+    if (state.picking === "home") {
       setHome(position);
-      setPicking(false);
+      setPicking(null);
+    } else if (state.picking === "pin") {
+      pinsPanel.addPicked(position);
+      setPicking(null);
     } else if (pinsHere) {
       selectPin(nextSelectedCall(pinsHere, state.selectedCall));
     } else if (state.home) {
       setTarget(position);
+    } else if (!CANNOT_HOVER.matches) {
+      // Where a place is read by tapping it (TOUCH_HINT), the tap has done
+      // its job: only a click asked for a path and nothing else.
+      setNotice("paths");
     }
   },
 };
@@ -118,7 +148,8 @@ const timeControls = createTimeControls(
   {
     dateInput: $("#dateInput"),
     timeInput: $("#timeInput"),
-    slider: $("#timeSlider"),
+    timeSlider: $("#timeSlider"),
+    daySlider: $("#daySlider"),
     jumps: $("#jumps"),
     seasons: $("#seasons"),
     nowButton: $("#nowButton"),
@@ -145,7 +176,7 @@ const homePanel = createHomePanel(
   {
     onSetHome: setHome,
     onClearHome: () => setHome(null),
-    onTogglePick: () => setPicking(!state.picking),
+    onTogglePick: () => togglePicking("home"),
   },
 );
 
@@ -153,6 +184,7 @@ const pinsPanel = createPinsPanel(
   {
     form: $("#pinForm"),
     input: $("#pinInput"),
+    pickButton: $("#pickPinButton"),
     message: $("#pinMessage"),
     emptyHint: $("#pinEmptyHint"),
     list: $("#pinList"),
@@ -185,6 +217,7 @@ const pinsPanel = createPinsPanel(
       setPins(state.pins.filter((pin) => pin.call !== call));
     },
     onImportPins: (pins) => setPins(mergePins(state.pins, pins)),
+    onTogglePick: () => togglePicking("pin"),
   },
 );
 
@@ -247,7 +280,24 @@ const spaceWeatherPanel = createSpaceWeatherPanel({
 });
 
 for (const [view, { button }] of Object.entries(maps)) {
-  button.addEventListener("click", () => setView(view));
+  button.addEventListener("click", () => chooseView(view));
+}
+$("#noticePickButton").addEventListener("click", () => {
+  if (state.picking !== "home") {
+    togglePicking("home");
+  }
+});
+$("#noticeCloseButton").addEventListener("click", closeNotice);
+
+// Buttons that lead to another part of the page: the legend and help at its
+// end, and back. Not links, whose #fragment would stay in the address and so
+// in every view shared from then on.
+for (const button of document.querySelectorAll("[data-scroll-to]")) {
+  button.addEventListener("click", () => {
+    const section = $(button.dataset.scrollTo);
+    section.scrollIntoView();
+    section.focus({ preventScroll: true });
+  });
 }
 
 createLegend($("#legend"));
@@ -277,8 +327,17 @@ document.addEventListener("keydown", (event) => {
     return;
   }
   if (state.picking) {
-    setPicking(false);
-  } else if ((state.target || state.selectedCall) && !isTypingField(event.target)) {
+    setPicking(null);
+    return;
+  }
+  // In a field, Escape is the field's own (it puts back a date being
+  // typed): it closes nothing on the map.
+  if (isTypingField(event.target)) {
+    return;
+  }
+  if (shownNotice()) {
+    closeNotice();
+  } else if (state.target || state.selectedCall) {
     setTarget(null);
   }
 });
@@ -412,6 +471,7 @@ function readBands(areas) {
 
 function setHome(home) {
   state.home = home;
+  state.notice = null;
   if (!home) {
     state.target = null;
   }
@@ -471,7 +531,7 @@ function currentTarget() {
 }
 
 // Escape typed in a field belongs to that field (abandoning a typed locator
-// or date), so it does not also clear the target. The slider takes no typing.
+// or date), so it does not also clear the target. The sliders take no typing.
 function isTypingField(element) {
   return element instanceof Element && element.matches('input:not([type="range"]), textarea');
 }
@@ -484,12 +544,60 @@ function setView(view) {
   scheduleRender();
 }
 
+// A view chosen at its button. One that cannot show yet is kept as the
+// choice all the same, so it shows as soon as it can, and says what it
+// waits for.
+function chooseView(view) {
+  state.notice = isAvailable(maps[view]) ? null : "view";
+  setView(view);
+}
+
+// `notice` is state.notice's: a key of NOTICES, or null for none.
+function setNotice(notice) {
+  state.notice = notice;
+  scheduleRender();
+}
+
+// The visitor closes what the map says. That closes the prompt to set home
+// for good, on later visits too: whichever notice they closed, they have
+// been told. Not being able to save that costs only seeing it again.
+function closeNotice() {
+  state.startPromptClosed = true;
+  saveStartPromptClosed();
+  setNotice(null);
+}
+
+// The key in NOTICES of what the map says now, or null. Each is true only
+// while there is no home, and none is wanted while a place is being picked.
+function shownNotice() {
+  if (state.home || state.picking) {
+    return null;
+  }
+  return state.notice ?? (state.startPromptClosed ? null : "start");
+}
+
+// `picking` is state.picking's: "home", "pin", or null for none. Starting
+// either answers a notice, or sets it aside.
 function setPicking(picking) {
   state.picking = picking;
+  if (picking) {
+    state.notice = null;
+  }
   for (const { map } of Object.values(maps)) {
-    map.setPicking(picking);
+    map.setPicking(picking !== null);
   }
   scheduleRender();
+}
+
+// A panel's "Pick on map" button: it starts picking `what`, in place of
+// anything else being picked, or stops it. The panels lie below the map,
+// often more than a window's height, so starting brings it back into view.
+function togglePicking(what) {
+  const starting = state.picking !== what;
+  setPicking(starting ? what : null);
+  if (starting) {
+    $("#mapFrame").scrollIntoView({ block: "nearest" });
+  }
 }
 
 // A fixed time lives in the URL (?iso=YYYYMMDDTHHMM, UTC) so the view can be
@@ -550,10 +658,14 @@ function render() {
     home: state.home,
     time: state.time,
     subsolar: scene.subsolar,
-    picking: state.picking,
+    picking: state.picking === "home",
     sunTimes: state.home && sunTimes(state.home, state.time),
   });
-  pinsPanel.show({ pins: state.pins, selectedCall: state.selectedCall });
+  pinsPanel.show({
+    pins: state.pins,
+    selectedCall: state.selectedCall,
+    picking: state.picking === "pin",
+  });
   pathPanel.show({
     home: state.home,
     target,
@@ -575,6 +687,7 @@ function render() {
   });
   showSky($("#skyDetails"), scene);
   spaceWeatherPanel.show(state.conditions, new Date());
+  showNotice();
   showTimeHeader();
   showPointer();
 }
@@ -604,8 +717,9 @@ function showMap(mapScene) {
     const available = isAvailable(entry);
     const isShown = name === shown;
     entry.canvas.hidden = !isShown;
-    entry.button.disabled = !available;
-    entry.button.title = available ? "" : VIEW_NEEDS_HOME;
+    // Not disabled: pressed, it says what it waits for (chooseView).
+    entry.button.setAttribute("aria-disabled", String(!available));
+    entry.button.title = available ? "" : NOTICES.view;
     entry.button.classList.toggle("is-active", isShown);
     entry.button.setAttribute("aria-pressed", String(isShown));
     if (isShown) {
@@ -614,23 +728,54 @@ function showMap(mapScene) {
   }
 }
 
+// Written only when it changes: the notice is a live region, which a screen
+// reader would read out again at every render.
+function showNotice() {
+  const notice = shownNotice();
+  if (notice === noticeOnMap) {
+    return;
+  }
+  noticeOnMap = notice;
+  $("#mapNotice").hidden = !notice;
+  if (notice) {
+    $("#mapNoticeText").textContent = NOTICES[notice];
+  }
+}
+
 function showTimeHeader() {
+  reserveHeaderWidths(state.time.getUTCFullYear());
   $("#timeUtc").textContent = `${formatUtcDay(state.time)} · ${formatUtcTime(state.time)} UTC`;
   // No zone given: the browser's own.
-  $("#timeLocal").textContent = `Local ${formatTimeInZone(state.time)}`;
-  const badge = $("#liveBadge");
-  badge.textContent = state.live ? "Live" : "Set time";
-  badge.classList.toggle("is-live", state.live);
+  $("#timeLocal").textContent = LOCAL_PREFIX + formatTimeInZone(state.time);
+}
+
+// The header's texts change length with the date. Each keeps the width of
+// its longest, so nothing beside it moves, or wraps to another line, as the
+// time changes: the UTC date's is in app.css, the same everywhere; the
+// local time's depends on the browser's zone (app.css sizes it from
+// --local-chars), and on the year shown, since zones have changed their
+// offsets. The Live or Now button keeps its own (timeControls.js).
+function reserveHeaderWidths(year) {
+  if (year === localTimeYear) {
+    return;
+  }
+  localTimeYear = year;
+  const localLength = LOCAL_PREFIX.length + longestTimeInZoneLength(year);
+  $("#timeLocal").style.setProperty("--local-chars", localLength);
 }
 
 // The pointer readout needs no coastlines, so it still shows after they fail
 // to load; the error takes the hint's place.
+// The line keeps the height of its fullest readout, which with a home has
+// the path from it too (app.css), so nothing under it moves as it changes.
 function showPointer() {
-  let text = POINTER_HINT;
+  const readout = $("#pointerReadout");
+  readout.classList.toggle("has-home", state.home !== null);
   if (state.pointer) {
-    text = describePointer(state.pointer, state.scene.subsolar, state.home);
+    fillPointerReadout(readout, describePointer(state.pointer, state.scene.subsolar, state.home));
   } else if (state.worldError) {
-    text = WORLD_LOAD_ERROR;
+    readout.textContent = WORLD_LOAD_ERROR;
+  } else {
+    readout.textContent = CANNOT_HOVER.matches ? TOUCH_HINT : POINTER_HINT;
   }
-  $("#pointerReadout").textContent = text;
 }

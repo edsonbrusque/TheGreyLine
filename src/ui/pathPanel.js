@@ -9,7 +9,9 @@ import { fillDefinitionList, fillTableRows } from "./dom.js";
 import { formatBearing, formatKm, formatMiles, formatTimeInZone } from "./format.js";
 import { describeAllDay, eventTimeNode, placeRows } from "./readouts.js";
 
-const HINT_NO_HOME = "Set home, then click the map or a pin for the paths to it.";
+// How to set a home is the map's to say, until the visitor closes that
+// (main.js): this only says what the panel is for.
+const HINT_NO_HOME = "The paths to a place, once home is set.";
 const HINT_NO_TARGET = "Click the map or a pin for the short and long path from home.";
 const HINT_AT_HOME = "That is home: there is no path to draw.";
 // The path table's value columns: short path, long path.
@@ -76,6 +78,9 @@ function pathHint(home, target, pin, paths) {
 }
 
 function pinRows(pin) {
+  if (pin.isLocator) {
+    return [["Pin", `Centre of ${pin.call}`]];
+  }
   return [
     ["Station", qrzLink(pin.call)],
     ...(pin.fromHamqth ? [["QTH", hamqthLink(pin)]] : []),

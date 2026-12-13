@@ -8,22 +8,17 @@ const KM_PER_MILE = 1.609344;
 const pad2 = (n) => String(n).padStart(2, "0");
 const WHOLE_NUMBER = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
 
-const UTC_DAY_FORMAT = new Intl.DateTimeFormat("en-GB", {
-  timeZone: "UTC",
-  weekday: "short",
-  day: "numeric",
-  month: "short",
-  year: "numeric",
-});
+// The months as the app writes them, three letters each, as the day slider
+// and the season buttons do. Not Intl's: its British English has "Sept".
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+const UTC_WEEKDAY_FORMAT = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", weekday: "short" });
 
 // One formatter per time zone (undefined: the browser's), built on first use.
 const zoneFormats = new Map();
-
-const UTC_DAY_MONTH_FORMAT = new Intl.DateTimeFormat("en-GB", {
-  timeZone: "UTC",
-  day: "numeric",
-  month: "short",
-});
+// The longest date and time formatTimeInZone() writes before the offset:
+// two digits in the day.
+const LONGEST_ZONE_TIME = "Wed 30 Sep 22:02";
 
 /** "22:14" in UTC. */
 export function formatUtcTime(date) {
@@ -33,7 +28,7 @@ export function formatUtcTime(date) {
 
 /** "Mon, 30 Nov 2026". */
 export function formatUtcDay(date) {
-  return UTC_DAY_FORMAT.format(date);
+  return `${UTC_WEEKDAY_FORMAT.format(date)}, ${formatUtcDayMonth(date)} ${date.getUTCFullYear()}`;
 }
 
 /**
@@ -48,7 +43,24 @@ export function formatTimeInZone(date, timeZone) {
   );
   // Intl writes the offset "GMT-5", "GMT+5:30" or "GMT"; the app writes UTC and a true minus.
   const offset = part.timeZoneName.replace("GMT", "UTC").replace("-", "−");
-  return `${part.weekday} ${part.day} ${part.month} ${part.hour}:${part.minute} (${offset})`;
+  // The month comes as its number, to be written as the app writes months;
+  // beside a numbered month Intl pads the day ("01"), which the app does not.
+  const month = MONTHS[Number(part.month) - 1];
+  return `${part.weekday} ${Number(part.day)} ${month} ${part.hour}:${part.minute} (${offset})`;
+}
+
+/**
+ * The most characters formatTimeInZone() writes for a time in `year` in
+ * `timeZone` (the browser's when omitted): its longest date and time, with
+ * the longer of the zone's offsets in January and in July, which differ
+ * where summer time is kept ("(UTC)" and "(UTC+1)" in London).
+ */
+export function longestTimeInZoneLength(year, timeZone) {
+  const offsetLengths = [0, 6].map((month) => {
+    const text = formatTimeInZone(new Date(Date.UTC(year, month, 1)), timeZone);
+    return text.length - text.lastIndexOf("(");
+  });
+  return `${LONGEST_ZONE_TIME} `.length + Math.max(...offsetLengths);
 }
 
 function zoneFormat(timeZone) {
@@ -58,7 +70,7 @@ function zoneFormat(timeZone) {
       timeZone,
       weekday: "short",
       day: "numeric",
-      month: "short",
+      month: "numeric",
       hour: "2-digit",
       minute: "2-digit",
       hourCycle: "h23",
@@ -71,7 +83,7 @@ function zoneFormat(timeZone) {
 
 /** "20 Mar" in UTC. */
 export function formatUtcDayMonth(date) {
-  return UTC_DAY_MONTH_FORMAT.format(date);
+  return `${date.getUTCDate()} ${MONTHS[date.getUTCMonth()]}`;
 }
 
 /** "20 Mar 14:46 UTC". */

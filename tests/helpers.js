@@ -17,6 +17,7 @@ export const pin = (call, lat, lon, extra = {}) => ({
   approximate: false,
   fromHamqth: false,
   qth: null,
+  isLocator: false,
   ...extra,
 });
 

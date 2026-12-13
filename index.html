@@ -17,68 +17,124 @@
         <h1>The Grey Line</h1>
       </div>
       <p class="tagline">Day, night and the greyline, for radio amateurs</p>
+      <button type="button" class="btn btn-small help-button" data-scroll-to="#help">
+        Legend and help
+      </button>
     </header>
 
     <main class="layout">
-      <section class="map-card" aria-label="Map">
-        <div class="map-head">
-          <div class="time-readout">
-            <span id="timeUtc" class="time-utc"></span>
-            <span id="liveBadge" class="live-badge"></span>
-          </div>
-          <span id="timeLocal" class="time-local"></span>
-          <div class="view-switch" role="group" aria-label="Map view">
-            <button id="worldViewButton" type="button" class="btn btn-small">World</button>
-            <button id="azimuthalViewButton" type="button" class="btn btn-small">Azimuthal</button>
-          </div>
-        </div>
-        <div class="map-frame">
-          <canvas
-            id="worldMap"
-            class="map-canvas"
-            role="img"
-            aria-label="World map showing day, twilight bands and night, with the Sun, the Moon, home and the paths to the target"
-          ></canvas>
-          <canvas
-            id="azimuthalMap"
-            class="map-canvas"
-            role="img"
-            aria-label="Azimuthal map centred on home, showing day, twilight bands and night, bearings and distances from home, and the paths to the target"
-            hidden
-          ></canvas>
-        </div>
-        <p id="pointerReadout" class="pointer-readout"></p>
-        <ul id="legend" class="legend"></ul>
-      </section>
-
-      <section class="panel" aria-labelledby="timeHeading">
-        <div class="panel-head">
-          <h2 id="timeHeading">Time <span class="muted">UTC</span></h2>
-          <button id="nowButton" type="button" class="btn btn-accent">Now</button>
-        </div>
-        <div class="time-main">
-          <div class="time-inputs">
-            <label>Date <input id="dateInput" type="date" required /></label>
-            <label>Time <input id="timeInput" type="time" step="60" required /></label>
-          </div>
-          <div>
-            <input
-              id="timeSlider"
-              class="time-slider"
-              type="range"
-              min="0"
-              max="1439"
-              step="1"
-              aria-label="Time of day, UTC"
-            />
-            <div class="slider-scale" aria-hidden="true">
-              <span>00</span><span>06</span><span>12</span><span>18</span><span>24</span>
+      <section id="map" class="map-card" aria-label="Map and time" tabindex="-1">
+        <div class="map-area">
+          <div class="map-head">
+            <div class="time-readout">
+              <span id="timeUtc" class="time-utc"></span>
+              <!-- "Live" or "Now": timeControls.js fills it. -->
+              <button id="nowButton" type="button" class="btn btn-small live-button"></button>
+            </div>
+            <span id="timeLocal" class="time-local"></span>
+            <div class="view-switch" role="group" aria-label="Map view">
+              <button id="worldViewButton" type="button" class="btn btn-small">World</button>
+              <button id="azimuthalViewButton" type="button" class="btn btn-small">Azimuthal</button>
             </div>
           </div>
+          <div id="mapFrame" class="map-frame">
+            <canvas
+              id="worldMap"
+              class="map-canvas"
+              role="img"
+              aria-label="World map showing day, twilight bands and night, with the Sun, the Moon, home and the paths to the target"
+            ></canvas>
+            <canvas
+              id="azimuthalMap"
+              class="map-canvas"
+              role="img"
+              aria-label="Azimuthal map centred on home, showing day, twilight bands and night, bearings and distances from home, and the paths to the target"
+              hidden
+            ></canvas>
+            <!-- Where to start, or why the map could not do what was asked: main.js fills and shows it. -->
+            <div class="map-notice" role="status">
+              <p id="mapNotice" class="map-notice-box" hidden>
+                <span id="mapNoticeText"></span>
+                <button id="noticePickButton" type="button" class="btn btn-small">
+                  Pick home on map
+                </button>
+                <button
+                  id="noticeCloseButton"
+                  type="button"
+                  class="btn btn-small btn-icon"
+                  title="Close"
+                  aria-label="Close this message"
+                >
+                  ×
+                </button>
+              </p>
+            </div>
+          </div>
+          <p id="pointerReadout" class="pointer-readout map-readout"></p>
         </div>
-        <div class="time-buttons">
-          <div id="jumps" class="button-grid jumps"></div>
-          <div id="seasons" class="button-grid seasons"></div>
+
+        <div class="time-controls" role="group" aria-label="Time shown, UTC">
+          <div class="time-main">
+            <label class="date-field"
+              >Date UTC
+              <input
+                id="dateInput"
+                type="text"
+                inputmode="numeric"
+                maxlength="10"
+                placeholder="YYYY-MM-DD"
+                title="A UTC date, as 2026-09-08 or 20260908"
+                autocomplete="off"
+                spellcheck="false"
+            /></label>
+            <div class="day-of-year">
+              <!-- timeControls.js sets max to the year's last day. -->
+              <input
+                id="daySlider"
+                class="time-slider"
+                type="range"
+                min="0"
+                max="365"
+                step="1"
+                aria-label="Day of the year, UTC"
+              />
+              <div class="slider-scale month-scale" aria-hidden="true">
+                <span>Jan</span><span>Feb</span><span>Mar</span><span>Apr</span><span>May</span><span>Jun</span>
+                <span>Jul</span><span>Aug</span><span>Sep</span><span>Oct</span><span>Nov</span><span>Dec</span>
+              </div>
+            </div>
+            <label class="time-field"
+              >Time UTC
+              <input
+                id="timeInput"
+                type="text"
+                inputmode="numeric"
+                maxlength="5"
+                placeholder="HH:MM"
+                title="A UTC time, as 08:25 or 0825"
+                autocomplete="off"
+                spellcheck="false"
+            /></label>
+            <div class="time-of-day">
+              <input
+                id="timeSlider"
+                class="time-slider"
+                type="range"
+                min="0"
+                max="1439"
+                step="1"
+                aria-label="Time of day, UTC"
+              />
+              <div class="slider-scale" aria-hidden="true">
+                <span>00</span><span>03</span><span>06</span><span>09</span><span>12</span><span>15</span><span>18</span>
+                <span>21</span><span>24</span>
+              </div>
+            </div>
+          </div>
+          <div class="time-buttons">
+            <div id="jumps" class="button-grid jumps"></div>
+            <div id="seasons" class="button-grid seasons"></div>
+          </div>
         </div>
       </section>
 
@@ -94,11 +150,12 @@
             <div id="homeTrack" class="timeline-track"></div>
             <span id="targetTrackLabel" class="timeline-label"></span>
             <div id="targetTrack" class="timeline-track"></div>
-            <span class="timeline-label">Greyline at both</span>
+            <!-- The labels' second halves are left out on a phone (.label-more). -->
+            <span class="timeline-label">Greyline<span class="label-more"> at both</span></span>
             <div id="greylineTrack" class="timeline-track"></div>
-            <span class="timeline-label">Short path dark</span>
+            <span class="timeline-label">Short path<span class="label-more"> dark</span></span>
             <div id="shortPathTrack" class="timeline-track"></div>
-            <span class="timeline-label">Long path dark</span>
+            <span class="timeline-label">Long path<span class="label-more"> dark</span></span>
             <div id="longPathTrack" class="timeline-track"></div>
             <span class="timeline-label">Kp</span>
             <div id="kpTrack" class="timeline-track"></div>
@@ -111,8 +168,7 @@
               <span id="timelineMarker" class="timeline-marker"></span>
             </div>
           </div>
-          <ul id="bandKey" class="legend band-key" aria-label="Band rows key"></ul>
-          <p id="timelineReadout" class="pointer-readout"></p>
+          <!-- Above the readout, whose height varies, so the buttons stay put. -->
           <div class="window-nav">
             <h3 class="subhead">Greyline at both ends</h3>
             <button
@@ -133,7 +189,7 @@
             </button>
             <span id="windowNotice" class="window-notice"></span>
           </div>
-          <p id="timesNote" class="field-message"></p>
+          <p id="timelineReadout" class="pointer-readout timeline-readout"></p>
         </div>
       </section>
 
@@ -141,6 +197,10 @@
         <section class="panel" aria-labelledby="homeHeading">
           <div class="panel-head">
             <h2 id="homeHeading">Home</h2>
+            <div class="panel-actions">
+              <button id="pickHomeButton" type="button" class="btn btn-small">Pick on map</button>
+              <button id="clearHomeButton" type="button" class="btn btn-small">Clear</button>
+            </div>
           </div>
           <form id="homeForm" class="entry-form">
             <input
@@ -153,10 +213,6 @@
             />
             <button type="submit" class="btn">Set</button>
           </form>
-          <div class="home-actions">
-            <button id="pickHomeButton" type="button" class="btn btn-small">Pick on map</button>
-            <button id="clearHomeButton" type="button" class="btn btn-small">Clear</button>
-          </div>
           <p id="homeMessage" class="field-message" aria-live="polite"></p>
           <dl id="homeDetails" class="details"></dl>
           <table id="homeSunTable" class="data-table" hidden>
@@ -169,6 +225,14 @@
           <div class="panel-head">
             <h2 id="pinsHeading">Pins</h2>
             <div class="panel-actions">
+              <button
+                id="pickPinButton"
+                type="button"
+                class="btn btn-small"
+                title="Adds a pin where you click: the callsign typed below, or the locator there"
+              >
+                Pick on map
+              </button>
               <button id="exportPinsButton" type="button" class="btn btn-small">Export</button>
               <button id="importPinsButton" type="button" class="btn btn-small">Import</button>
               <input
@@ -184,8 +248,8 @@
             <input
               id="pinInput"
               type="text"
-              placeholder="Callsign [locator or lat, lon]"
-              aria-label="Callsign, optionally followed by a locator, or latitude and longitude"
+              placeholder="Callsign or locator"
+              aria-label="Locator, or a callsign, optionally followed by its locator, or latitude and longitude"
               autocomplete="off"
               autocapitalize="characters"
               spellcheck="false"
@@ -193,10 +257,7 @@
             <button type="submit" class="btn">Add</button>
           </form>
           <p id="pinMessage" class="field-message" aria-live="polite"></p>
-          <p id="pinEmptyHint" class="field-message">
-            No pins yet. A callsign alone is placed at its country's centre, or with a HamQTH key
-            where its HamQTH profile says.
-          </p>
+          <p id="pinEmptyHint" class="field-message">No pins yet.</p>
           <ul id="pinList" class="pin-list"></ul>
           <details class="hamqth-settings">
             <summary>HamQTH lookup</summary>
@@ -255,6 +316,57 @@
           <p id="spaceWeatherEffects" class="field-message"></p>
         </section>
       </div>
+
+      <section id="help" class="panel" aria-labelledby="helpHeading" tabindex="-1">
+        <div class="panel-head">
+          <h2 id="helpHeading">Legend and help</h2>
+          <button type="button" class="btn btn-small" data-scroll-to="#map">↑ Map</button>
+        </div>
+        <div class="help-columns">
+          <div>
+            <h3 class="subhead">How to use</h3>
+            <ul class="help-list">
+              <li>
+                <strong>Time.</strong> The map follows the clock until you change the time: type a
+                UTC date or time, drag a slider or use the jump buttons. The button over the map
+                reads Live while the map follows the clock, and Now once you have chosen a time:
+                press Now to follow the clock again. A chosen time is kept in the address, so the
+                view can be shared.
+              </li>
+              <li>
+                <strong>Home.</strong> Type your locator, or latitude and longitude, or use Pick on
+                map. It is saved in this browser.
+              </li>
+              <li>
+                <strong>Target.</strong> With a home set, click the map or a pin: the short and long
+                path from home are drawn, and Path and Best times describe them. Clear, or the
+                Escape key, removes it.
+              </li>
+              <li>
+                <strong>Pins.</strong> Type a locator, or a callsign with its locator or latitude
+                and longitude; or use Pick on map, with the callsign typed first if the pin is a
+                station. A callsign alone is placed at its country's centre, or with a HamQTH key
+                where its HamQTH profile says. Where callsigns would overlap on the map, some are
+                left out until their pin is selected. Export and Import move the pins to another
+                browser.
+              </li>
+              <li>
+                <strong>Views.</strong> World shows the whole globe. Azimuthal is centred on home:
+                every path from it is a straight line, with its bearing at the edge.
+              </li>
+            </ul>
+          </div>
+          <div>
+            <h3 class="subhead">Map</h3>
+            <ul id="legend" class="legend"></ul>
+          </div>
+          <div>
+            <h3 class="subhead">Best times</h3>
+            <ul id="bandKey" class="legend" aria-label="Band rows key"></ul>
+            <p id="timesNote" class="field-message"></p>
+          </div>
+        </div>
+      </section>
     </main>
 
     <footer class="footer">

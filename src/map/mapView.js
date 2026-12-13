@@ -10,14 +10,17 @@ import { geoPath } from "d3-geo";
 import { normalizeLongitude } from "../geo/coords.js";
 import { drawBasemap } from "./basemap.js";
 import {
+  LABEL_LAYOUT,
   drawHome,
   drawMoon,
   drawPin,
   drawPinLabel,
   drawSun,
   drawTarget,
+  pinLabelWidth,
   strokeGreatCirclePath,
 } from "./markers.js";
+import { placePinLabels } from "./pinLabels.js";
 import { onPixelRatioChange } from "../ui/dom.js";
 
 // Caps the device-pixel backing store (canvas memory) on very large or
@@ -57,6 +60,8 @@ export function createMapView(canvas, view, { onPointer, onSelect }) {
   let isShown = false; // the canvas last measured more than 0×0
   // The pins' dots as last laid out, kept until the pins or the layout change.
   let pinDots = { pins: null, fitted: null, dots: [] };
+  // Their labels as last laid out (pinLabelsLaidOut), for those dots.
+  let pinLabels = { dots: null, labels: [] };
 
   new ResizeObserver(resize).observe(canvas);
   onPixelRatioChange(resize);
@@ -64,7 +69,13 @@ export function createMapView(canvas, view, { onPointer, onSelect }) {
 
   canvas.addEventListener("pointermove", (event) => onPointer(pointToLatLon(canvasPoint(event))));
   canvas.addEventListener("pointerdown", (event) => onPointer(pointToLatLon(canvasPoint(event))));
-  canvas.addEventListener("pointerleave", () => onPointer(null));
+  // A finger leaves as it lifts: the place it tapped stays reported, as a
+  // mouse's does while it rests there.
+  canvas.addEventListener("pointerleave", (event) => {
+    if (event.pointerType !== "touch") {
+      onPointer(null);
+    }
+  });
   canvas.addEventListener("click", (event) => {
     const point = canvasPoint(event);
     const position = pointToLatLon(point);
@@ -189,6 +200,7 @@ export function createMapView(canvas, view, { onPointer, onSelect }) {
   // covers a neighbour's label. Each is drawn where the pin it is labelled
   // with lies: the selected one, which gets no dot (the target marker takes
   // its place), or else the first. "W1AW +2" marks a dot three pins share.
+  // A label that would cover another is left out (pinLabelsLaidOut).
   function drawPins() {
     const dots = pinDotsLaidOut();
     for (const dot of dots) {
@@ -196,11 +208,61 @@ export function createMapView(canvas, view, { onPointer, onSelect }) {
         drawCopies((c, x, y) => drawPin(c, x, y, dot[0].pin.approximate), dot[0].x, dot[0].y);
       }
     }
-    for (const dot of dots) {
-      const shown = selectedOn(dot) ?? dot[0];
-      const label = dot.length > 1 ? `${shown.pin.call} +${dot.length - 1}` : shown.pin.call;
-      drawCopies((c, x, y) => drawPinLabel(c, x, y, label), shown.x, shown.y);
+    for (const { x, y, text, side } of pinLabelsLaidOut(dots)) {
+      if (side) {
+        drawCopies((c, copyX, copyY) => drawPinLabel(c, copyX, copyY, text, side), x, y);
+      }
     }
+  }
+
+  // Each dot's label as { x, y, text, side }: where its pin lies, what it
+  // says, and the side of the dot it goes on, or null when it is left out
+  // for want of room (placePinLabels). Laid out again only when what it
+  // depends on changes, not on every frame of a slider drag.
+  function pinLabelsLaidOut(dots) {
+    const { home, target, selectedCall } = scene;
+    const isCurrent =
+      pinLabels.dots === dots &&
+      pinLabels.home === home &&
+      pinLabels.target === target &&
+      pinLabels.selectedCall === selectedCall;
+    if (isCurrent) {
+      return pinLabels.labels;
+    }
+    const labels = dots.map((dot) => {
+      const selected = selectedOn(dot);
+      const shown = selected ?? dot[0];
+      const text = dot.length > 1 ? `${shown.pin.call} +${dot.length - 1}` : shown.pin.call;
+      return { x: shown.x, y: shown.y, text, width: pinLabelWidth(ctx, text), isSelected: Boolean(selected) };
+    });
+    const markers = [];
+    if (home) {
+      markers.push(markerAt(home, LABEL_LAYOUT.homeReach));
+    }
+    // A selected pin's own place is the target's, which its label may sit by.
+    if (target && !selectedCall) {
+      markers.push(markerAt(target, LABEL_LAYOUT.targetReach));
+    }
+    const sides = placePinLabels(labels, markers, { ...LABEL_LAYOUT, mapWidth: layout.width });
+    pinLabels = {
+      dots,
+      home,
+      target,
+      selectedCall,
+      labels: labels.map((label, index) => ({ ...label, side: sides[index] })),
+    };
+    return pinLabels.labels;
+  }
+
+  // A place's point on the canvas, with how far its symbol reaches from it.
+  function markerAt(place, reach) {
+    const [x, y] = canvasPointOf(place);
+    return { x, y, reach };
+  }
+
+  // Where a place ({ lat, lon }) lies on the canvas: [x, y] in CSS pixels.
+  function canvasPointOf(place) {
+    return layout.fitted.projection([place.lon, place.lat]);
   }
 
   // The pins as dots: lists of { pin, x, y } (the pins in list order, each
@@ -214,7 +276,7 @@ export function createMapView(canvas, view, { onPointer, onSelect }) {
     }
     const dots = [];
     for (const pin of scene.pins) {
-      const [x, y] = layout.fitted.projection([pin.lon, pin.lat]);
+      const [x, y] = canvasPointOf(pin);
       const dot = dots.find(([first]) =>
         layout.fitted.wrapOffsets.some(
           (offset) => Math.hypot(first.x + offset - x, first.y - y) <= PIN_HIT_RADIUS_PX,
@@ -235,7 +297,7 @@ export function createMapView(canvas, view, { onPointer, onSelect }) {
   }
 
   function drawMarker(draw, point) {
-    drawCopies(draw, ...layout.fitted.projection([point.lon, point.lat]));
+    drawCopies(draw, ...canvasPointOf(point));
   }
 
   // Draws a symbol at canvas point (x, y), once per wrap-around copy that shows.
